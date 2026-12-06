@@ -28,7 +28,7 @@ import {
   TextInputStyle,
   escapeMarkdown,
 } from "discord.js";
-import { LEMONADE_MOD_DEFAULT_TEXT, LEMONADE_MOD_LIMITS } from "./constants.js";
+import { LEMONADE_MOD_DEFAULT_TEXT, LEMONADE_MOD_LIMITS, LEMONADE_MOD_PAPER_COMMAND } from "./constants.js";
 import { lemonadeModSettingsSchema } from "./schema.js";
 import { missingSettings } from "./settings.js";
 
@@ -49,8 +49,8 @@ export const CONFIG_IDS = {
   importFile: "file",
 };
 
-/** The panel's sections, in the order people set it up: who reviews applications, who can apply, what they're asked and told, then moderation. */
-export const CONFIG_SECTIONS = ["applications", "requirements", "questions", "messages", "moderation"];
+/** The panel's sections, in the order people set it up: who reviews applications, who can apply, what they're asked and told, then moderation and the paper command. */
+export const CONFIG_SECTIONS = ["applications", "requirements", "questions", "messages", "moderation", "paper"];
 
 export function isConfigSection(value) {
   return CONFIG_SECTIONS.includes(value ?? "");
@@ -62,6 +62,7 @@ const TITLES = {
   questions: "Form questions",
   messages: "Messages",
   moderation: "Moderation",
+  paper: "Paper",
 };
 
 /** A file carries every setting but the server, which stays the one it's imported into. */
@@ -93,8 +94,11 @@ export function sectionText(section, s) {
   } else if (section === "messages") {
     const shown = (set) => (set ? `"${preview(set, 60)}"` : "Default");
     lines.push(`DM intro: ${shown(s.introMessage)}`, `Denied: ${shown(s.denyMessage)}`, `Accepted: ${shown(s.acceptMessage)}`, `Welcome post: ${shown(s.welcomeMessage)}`);
-  } else {
+  } else if (section === "moderation") {
     lines.push(`Log channel: ${channel(s.logChannelId)}`, `SOTW role: ${role(s.sotwRoleId)}`);
+  } else {
+    lines.push(`Paper channel: ${channel(s.paperChannelId)}`, `Paper roles: ${roles(s.paperRoleIds, "None")}`, `Right click a message > Apps > ${LEMONADE_MOD_PAPER_COMMAND}.`);
+    if (!s.paperChannelId || !s.paperRoleIds.length) lines.push("Off until a channel and a role are set.");
   }
   return lines.join("\n");
 }
@@ -188,10 +192,15 @@ export function sectionModal(section, s) {
       message("accept", "Accepted", "DMed when they're accepted. Empty: the default", s.acceptMessage, LEMONADE_MOD_DEFAULT_TEXT.accept),
       message("welcome", "Welcome post", "In the welcome channel; {user} mentions them. Empty: the default", s.welcomeMessage, LEMONADE_MOD_DEFAULT_TEXT.welcome),
     );
-  } else {
+  } else if (section === "moderation") {
     modal.addLabelComponents(
       label("Log channel", "Where /timeout, /ban and /warn post each case").setChannelSelectMenuComponent(channelSelect("log", s.logChannelId)),
       label("SOTW role", "The role /sotw gives for 6 days and 20 hours").setRoleSelectMenuComponent(roleSelect("sotw", s.sotwRoleId ? [s.sotwRoleId] : [])),
+    );
+  } else {
+    modal.addLabelComponents(
+      label("Paper channel", "Where messages are copied").setChannelSelectMenuComponent(channelSelect("channel", s.paperChannelId)),
+      label("Paper roles", `Only these roles can use "${LEMONADE_MOD_PAPER_COMMAND}" on a message`).setRoleSelectMenuComponent(roleSelect("roles", s.paperRoleIds, LEMONADE_MOD_LIMITS.paperRoles)),
     );
   }
   return modal;
@@ -228,7 +237,8 @@ export function readSection(section, form) {
   }
   if (section === "questions") return { questions: form.text("questions").split("\n").map((q) => q.trim()).filter(Boolean) };
   if (section === "messages") return { introMessage: form.text("intro"), denyMessage: form.text("deny"), acceptMessage: form.text("accept"), welcomeMessage: form.text("welcome") };
-  return { logChannelId: one("log"), sotwRoleId: one("sotw") };
+  if (section === "moderation") return { logChannelId: one("log"), sotwRoleId: one("sotw") };
+  return { paperChannelId: one("channel"), paperRoleIds: form.picked("roles") };
 }
 
 /** The settings with a change applied, checked against the settings schema (the server never changes), or what's wrong. Pure, exported for tests. */

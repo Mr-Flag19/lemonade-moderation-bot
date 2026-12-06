@@ -101,10 +101,12 @@ describe("Lemonade Moderator settings on the server", () => {
     welcomeMessage: "Welcome {user}",
     logChannelId: "200000000000000004",
     sotwRoleId: "400000000000000002",
+    paperChannelId: "200000000000000002",
+    paperRoleIds: ["400000000000000001"],
   };
 
   it("refuses bad input and treats empty messages as the default", () => {
-    for (const bad of [{ guildId: "abc" }, { minMessages: -1 }, { questions: [] }, { questions: Array(11).fill("q") }, { denyMessage: "x".repeat(2001) }, { staffRoleIds: ["nope"] }, { open: "yes" }, { logChannelId: "abc" }, { sotwRoleId: 5 }]) {
+    for (const bad of [{ guildId: "abc" }, { minMessages: -1 }, { questions: [] }, { questions: Array(11).fill("q") }, { denyMessage: "x".repeat(2001) }, { staffRoleIds: ["nope"] }, { open: "yes" }, { logChannelId: "abc" }, { sotwRoleId: 5 }, { paperChannelId: "abc" }, { paperRoleIds: ["nope"] }, { paperRoleIds: undefined }]) {
       assert.equal(lemonadeModSettingsSchema.safeParse({ ...valid, ...bad }).success, false, JSON.stringify(bad));
     }
     assert.equal(lemonadeModSettingsSchema.parse(valid).introMessage, null);
@@ -120,7 +122,7 @@ describe("Lemonade Moderator settings on the server", () => {
     ]),
     roles: new Set(["400000000000000001", "400000000000000002"]),
   };
-  const empty = { guildId: null, checksChannelId: null, formChannelId: null, roleId: null, welcomeChannelId: null, logChannelId: null, sotwRoleId: null, staffRoleIds: [] };
+  const empty = { guildId: null, checksChannelId: null, formChannelId: null, roleId: null, welcomeChannelId: null, logChannelId: null, sotwRoleId: null, paperChannelId: null, staffRoleIds: [], paperRoleIds: [] };
 
   it("only takes channels and roles from the set server, of the right kind", () => {
     const input = lemonadeModSettingsSchema.parse(valid);
@@ -129,16 +131,19 @@ describe("Lemonade Moderator settings on the server", () => {
     assert.match(checkSettingsIds({ ...input, staffRoleIds: ["999999999999999999"] }, empty, guild), /staff role/);
     assert.match(checkSettingsIds({ ...input, logChannelId: "300000000000000001" }, empty, guild), /log channel isn't a text channel/);
     assert.equal(checkSettingsIds({ ...input, sotwRoleId: "999999999999999999" }, empty, guild), "The SOTW role isn't a role in the set server.");
+    assert.equal(checkSettingsIds({ ...input, paperChannelId: "300000000000000001" }, empty, guild), "The paper channel isn't a text channel in the set server.");
+    assert.equal(checkSettingsIds({ ...input, paperRoleIds: ["999999999999999999"] }, empty, guild), "A paper role isn't a role in the set server.");
     // Short names stay in capitals ("QA", not "qa").
     assert.equal(checkSettingsIds({ ...input, roleId: "999999999999999999" }, empty, guild), "The QA role isn't a role in the set server.");
   });
 
   it("lets the server be set before the bot is added, but no new channels until it is", () => {
     const input = lemonadeModSettingsSchema.parse(valid);
-    const onlyServer = { ...input, checksChannelId: null, formChannelId: null, roleId: null, welcomeChannelId: null, logChannelId: null, sotwRoleId: null, staffRoleIds: [] };
+    const onlyServer = { ...input, checksChannelId: null, formChannelId: null, roleId: null, welcomeChannelId: null, logChannelId: null, sotwRoleId: null, paperChannelId: null, staffRoleIds: [], paperRoleIds: [] };
     assert.equal(checkSettingsIds(onlyServer, empty, null), null);
     assert.match(checkSettingsIds(input, empty, null), /Add the bot to the server first/);
     assert.equal(checkSettingsIds({ ...onlyServer, staffRoleIds: ["400000000000000001"] }, empty, null), "Add the bot to the server first, then pick the staff roles.");
+    assert.equal(checkSettingsIds({ ...onlyServer, paperRoleIds: ["400000000000000001"] }, empty, null), "Add the bot to the server first, then pick the paper roles.");
     // Already saved for this server: kept while the bot is away.
     assert.equal(checkSettingsIds(input, { ...input }, null), null);
     // A saved channel deleted since doesn't block saving something else.

@@ -26,6 +26,8 @@
     "acceptMessage": null,
     "welcomeMessage": null,
     "logChannelId": null,
-    "sotwRoleId": null
+    "sotwRoleId": null,
+    "paperChannelId": null,
+    "paperRoleIds": []
   }
 }

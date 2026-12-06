@@ -7,6 +7,7 @@ import { LEMONADE_MOD_DEFAULT_QUESTIONS } from "../src/constants.js";
 import { CONFIG_COMMAND, CONFIG_SECTIONS, configPanel, exportSettings, mergeSettings, readSection, readSettingsFile, sectionModal } from "../src/config-text.js";
 import { handleConfigInteraction } from "../src/config.js";
 import { MODERATION_COMMAND_NAMES } from "../src/moderation-text.js";
+import { PAPER_COMMAND } from "../src/paper.js";
 
 const settings = {
   open: true,
@@ -26,6 +27,8 @@ const settings = {
   welcomeMessage: null,
   logChannelId: "200000000000000004",
   sotwRoleId: "400000000000000003",
+  paperChannelId: null,
+  paperRoleIds: [],
 };
 
 const form = (text, picked = {}) => ({ text: (id) => text[id] ?? "", picked: (id) => picked[id] ?? [] });
@@ -35,6 +38,8 @@ describe("/config command and panel", () => {
     assert.equal(CONFIG_COMMAND.name, "config");
     assert.equal(CONFIG_COMMAND.default_member_permissions, String(PermissionFlagsBits.ManageGuild));
     assert.equal(MODERATION_COMMAND_NAMES.has("config"), false);
+    assert.notEqual(PAPER_COMMAND.name, CONFIG_COMMAND.name);
+    assert.equal(MODERATION_COMMAND_NAMES.has(PAPER_COMMAND.name), false);
   });
 
   it("shows every section with its Edit button, and Close applications while they're open", () => {
@@ -53,7 +58,7 @@ describe("/config command and panel", () => {
 
   it("stays under Discord's 4000 characters of text with the longest settings", () => {
     // Markdown characters are escaped, which doubles them.
-    const long = { ...settings, questions: Array.from({ length: 10 }, () => "*_".repeat(150)), introMessage: "*".repeat(2000), denyMessage: "_".repeat(2000), acceptMessage: "~".repeat(2000), welcomeMessage: "`".repeat(2000), staffRoleIds: Array.from({ length: 20 }, (_, i) => `4000000000000001${String(i).padStart(2, "0")}`) };
+    const long = { ...settings, questions: Array.from({ length: 10 }, () => "*_".repeat(150)), introMessage: "*".repeat(2000), denyMessage: "_".repeat(2000), acceptMessage: "~".repeat(2000), welcomeMessage: "`".repeat(2000), staffRoleIds: Array.from({ length: 20 }, (_, i) => `4000000000000001${String(i).padStart(2, "0")}`), paperRoleIds: Array.from({ length: 20 }, (_, i) => `4000000000000002${String(i).padStart(2, "0")}`) };
     // Every text display's content, as Discord counts it.
     let total = 0;
     JSON.stringify(configPanel(long).toJSON(), (key, value) => {
@@ -82,6 +87,7 @@ describe("/config forms", () => {
     assert.deepEqual(readSection("requirements", form({ messages: "200", days: " 7 ", reapply: "0" })), { minMessages: 200, minDays: 7, reapplyDays: 0 });
     assert.deepEqual(readSection("questions", form({ questions: "One?\n\n  Two?  \n" })), { questions: ["One?", "Two?"] });
     assert.deepEqual(readSection("moderation", form({}, { log: ["200000000000000004"], sotw: ["400000000000000003"] })), { logChannelId: "200000000000000004", sotwRoleId: "400000000000000003" });
+    assert.deepEqual(readSection("paper", form({}, { channel: ["200000000000000005"], roles: ["400000000000000001"] })), { paperChannelId: "200000000000000005", paperRoleIds: ["400000000000000001"] });
   });
 
   it("refuses what isn't a whole number, and settings the schema refuses", () => {

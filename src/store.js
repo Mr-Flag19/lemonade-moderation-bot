@@ -9,6 +9,7 @@
  *
  * What it holds:
  *   settings      one object (settings.js reads it with the defaults filled in)
+ *   papers        messages already copied to the paper channel, by message id
  *   applications  QA applications, by id
  *   cases         punishments from /timeout, /ban and /warn, by id (numbered per server)
  *   caseCounters  the last case number given in each server, so numbers never repeat
@@ -41,13 +42,16 @@ export const DEFAULT_SETTINGS = {
   welcomeMessage: null,
   logChannelId: null,
   sotwRoleId: null,
+  paperChannelId: null,
+  paperRoleIds: null,
 };
 
-const empty = () => ({ version: 1, settings: null, applications: {}, cases: {}, caseCounters: {}, timers: {} });
+const empty = () => ({ version: 1, settings: null, papers: {}, applications: {}, cases: {}, caseCounters: {}, timers: {} });
 
 /** Fields saved as ISO text that are Dates in memory. */
 const DATES = {
   settings: ["updatedAt"],
+  papers: ["createdAt"],
   applications: ["decidedAt", "createdAt", "updatedAt"],
   cases: ["createdAt"],
   timers: ["runAt", "createdAt"],
@@ -97,7 +101,7 @@ export function createStore(file) {
     }
     data = { ...empty(), ...parsed };
     reviveDates(data.settings, DATES.settings);
-    for (const key of ["applications", "cases", "timers"]) {
+    for (const key of ["papers", "applications", "cases", "timers"]) {
       for (const row of Object.values(data[key] ?? {})) reviveDates(row, DATES[key]);
     }
   }
@@ -168,6 +172,22 @@ export function createStore(file) {
     async ensureSettings(guildId) {
       if (data.settings) return;
       data.settings = { ...DEFAULT_SETTINGS, guildId, updatedAt: stamp() };
+      await save();
+    },
+
+    // --- Paper copies -----------------------------------------------------------
+    getPaper(messageId) {
+      return copy(data.papers[messageId]);
+    },
+    /** Claims a message for copying. False when it's claimed already (copied, or being copied). */
+    async claimPaper({ messageId, guildId, channelId }) {
+      if (data.papers[messageId]) return false;
+      await insert("papers", messageId, { messageId, guildId, channelId, createdAt: new Date() });
+      return true;
+    },
+    async freePaper(messageId) {
+      if (!data.papers[messageId]) return;
+      delete data.papers[messageId];
       await save();
     },
 
