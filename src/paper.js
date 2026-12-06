@@ -2,8 +2,8 @@
  * Lemonade Moderator's paper command: a message context-menu command (right
  * click a message > Apps > "Send user feedback"). When someone with one of the
  * paper roles (/config > Paper) uses it on a message in the set server, it
- * copies the message to the paper channel: who wrote it, its text, its
- * attachments (re-uploaded, see reuploads.js) and a link back. Each message
+ * copies the message to the paper channel: who wrote it (at the top), its text,
+ * its attachments (re-uploaded, see reuploads.js), who sent it (in the footer) and a link back. Each message
  * is copied once, however many staff use it (the message is claimed in the
  * store before posting). The paper roles are checked here, not only by
  * Discord's command permissions, which a server can change. The reply is
@@ -60,7 +60,10 @@ function cut(text, max) {
   return `${/[\uD800-\uDBFF]$/.test(kept) ? kept.slice(0, -1) : kept}…`;
 }
 
-/** The copy posted in the paper channel. Exported for tests. */
+/**
+ * The copy posted in the paper channel. The top shows whoever wrote the message; the footer shows who sent it
+ * to paper, `by` being { name, iconURL }. Exported for tests.
+ */
 export function paperPost(message, by) {
   const shown = shownParts(message);
   const { files, images, linked } = reuploads(message, shown.attachments);
@@ -69,7 +72,7 @@ export function paperPost(message, by) {
     .setColor(LMOD_COLORS.brand)
     .setAuthor({ name: message.member?.displayName ?? message.author.displayName ?? message.author.username, iconURL: message.author.displayAvatarURL({ size: 64 }) })
     .setTimestamp(message.createdAt)
-    .addFields({ name: "Author", value: `<@${message.author.id}>`, inline: true }, { name: "Channel", value: `<#${message.channelId}>`, inline: true }, { name: "Sent here by", value: `<@${by.id}>`, inline: true });
+    .setFooter({ text: `Sent by ${by.name}`, iconURL: by.iconURL });
   const text = shown.content || (shown.embeds[0]?.description ?? "");
   if (text) embed.setDescription(cut(text, 4000));
   if (images[0]) embed.setImage(images[0]);
@@ -102,7 +105,8 @@ async function copyToPaper(interaction) {
   // Claimed first, so two staff using it at once copy it once.
   if (!(await getStore().claimPaper({ messageId: message.id, guildId: interaction.guildId, channelId: message.channelId }))) return "That message was already sent to paper.";
   try {
-    await channel.send(paperPost(message, interaction.user));
+    const by = { name: interaction.member.displayName ?? interaction.user.displayName ?? interaction.user.username, iconURL: interaction.user.displayAvatarURL({ size: 64 }) };
+    await channel.send(paperPost(message, by));
   } catch (error) {
     // Not copied: it can be tried again.
     await getStore()

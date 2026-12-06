@@ -78,7 +78,7 @@ Who can use each moderation command is set by Discord's default permissions (Tim
 
 ## Paper
 
-Pick the paper channel and the paper roles under **/config > Paper**. Then anyone with one of those roles can right-click a message in the server, choose **Apps > Send user feedback**, and the bot posts a copy in the paper channel: who wrote it, where, its text, its attachments (re-uploaded, so they survive the original being deleted) and a **Go to message** button.
+Pick the paper channel and the paper roles under **/config > Paper**. Then anyone with one of those roles can right-click a message in the server, choose **Apps > Send user feedback**, and the bot posts a copy in the paper channel: who wrote it (at the top), its text, its attachments (re-uploaded, so they survive the original being deleted), who sent it to paper (in the footer) and a **Go to message** button.
 
 - The command shows in everyone's Apps menu, but it only works for the paper roles, and the bot checks that itself (Manage Server doesn't count). Everyone else is told privately that they need a paper role.
 - Each message is copied once. Using it again says it was already sent. If posting fails, it can be tried again.
