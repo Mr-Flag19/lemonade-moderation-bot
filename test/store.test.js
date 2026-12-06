@@ -47,6 +47,7 @@ describe("store: saving", () => {
     await store.updateApplicationIf("a1", { status: "checks" }, { status: "form", questions: ["Q?"], answers: null, decidedBy: "600000000000000001", decidedAt: new Date("2026-12-01T00:00:00Z") });
     await store.createCase({ guildId: GUILD, number: 1, type: "warn", userId: "500000000000000001", userTag: "sam", moderatorId: "600000000000000001", punishment: "Warn", reason: "spam" });
     await store.putTimer("sotw:x:y", { type: "sotw", guildId: GUILD, userId: "500000000000000001", roleId: "400000000000000001", runAt: new Date("2026-12-10T00:00:00Z") });
+    await store.claimPaper({ messageId: "800000000000000001", guildId: GUILD, channelId: "200000000000000001" });
 
     const again = reload(store);
     assert.deepEqual(again.getSettings(), store.getSettings());
@@ -57,6 +58,7 @@ describe("store: saving", () => {
     assert.ok(again.getCase(GUILD, 1).createdAt instanceof Date);
     assert.deepEqual(again.getTimer("sotw:x:y"), store.getTimer("sotw:x:y"));
     assert.ok(again.getTimer("sotw:x:y").runAt instanceof Date);
+    assert.ok(again.getPaper("800000000000000001"));
   });
 
   it("keeps every change when many are made at once (saves run one at a time)", async () => {
@@ -113,6 +115,17 @@ describe("store: what the bot relies on", () => {
     await store.createCase(input);
     await assert.rejects(() => store.createCase(input), /already exists/);
     await store.createCase({ ...input, guildId: "100000000000000002" });
+  });
+
+  it("claims a paper copy once, and frees it for a retry", async () => {
+    const store = fileStore();
+    const paper = { messageId: "800000000000000001", guildId: GUILD, channelId: "200000000000000001" };
+    const results = await Promise.all([store.claimPaper(paper), store.claimPaper(paper), store.claimPaper(paper)]);
+    assert.deepEqual(results.sort(), [false, false, true]);
+    assert.ok(reload(store).getPaper(paper.messageId));
+    await store.freePaper(paper.messageId);
+    assert.equal(reload(store).getPaper(paper.messageId), null);
+    assert.equal(await store.claimPaper(paper), true);
   });
 
   it("moves an application only from the status it expects", async () => {

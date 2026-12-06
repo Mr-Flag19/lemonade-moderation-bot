@@ -23,6 +23,7 @@ import { withKeyedLock } from "./keyed-lock.js";
 import { getStore } from "./store.js";
 import { getLemonadeModSettings } from "./settings.js";
 import { CONFIG_COMMAND } from "./config-text.js";
+import { PAPER_COMMAND } from "./paper.js";
 import {
   MODERATION_COMMANDS,
   MODERATION_COMMAND_NAMES,
@@ -259,12 +260,12 @@ export async function handleBanRemove(guildId, userId) {
 
 // --- Commands --------------------------------------------------------------
 
-/** Puts its slash commands (moderation and /config) in the set server, and only there. Never throws. */
+/** Puts its commands (moderation, /config and the paper command) in the set server, and only there. Never throws. */
 export async function registerModerationCommands(client) {
   const { guildId } = await getLemonadeModSettings();
   const guild = guildId ? client.guilds.cache.get(guildId) : undefined;
   if (!guild) return;
-  await guild.commands.set([...MODERATION_COMMANDS, CONFIG_COMMAND]).then(
+  await guild.commands.set([...MODERATION_COMMANDS, CONFIG_COMMAND, PAPER_COMMAND]).then(
     () => logger.info({ guildId }, "lemonade moderator: moderation commands registered"),
     (error) => logger.warn({ err: error, guildId }, "lemonade moderator: couldn't register its commands"),
   );

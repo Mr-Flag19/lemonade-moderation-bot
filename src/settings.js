@@ -30,6 +30,8 @@ export async function getLemonadeModSettings() {
     welcomeMessage: row?.welcomeMessage ?? null,
     logChannelId: row?.logChannelId ?? null,
     sotwRoleId: row?.sotwRoleId ?? null,
+    paperChannelId: row?.paperChannelId ?? null,
+    paperRoleIds: strings(row?.paperRoleIds),
   };
 }
 
@@ -77,6 +79,7 @@ export function checkSettingsIds(input, saved, guild) {
     ["roleId", "QA role", "role"],
     ["logChannelId", "Log channel", text],
     ["sotwRoleId", "SOTW role", "role"],
+    ["paperChannelId", "Paper channel", text],
   ];
   // "Checks channel" becomes "checks channel", but "QA role" and "SOTW role" keep their capitals.
   const lower = (label) => label.replace(/^[A-Z](?=[a-z])/, (first) => first.toLowerCase());
@@ -87,7 +90,10 @@ export function checkSettingsIds(input, saved, guild) {
     if (!guild) return `Add the bot to the server first, then pick the ${lower(label)}.`;
     if (kind === "role" ? !guild.roles.has(id) : !kind.includes(guild.channels.get(id)?.type)) return `The ${lower(label)} isn't ${kind === "role" ? "a role" : "a text channel"} in the set server.`;
   }
-  const lists = [["staffRoleIds", "staff"]];
+  const lists = [
+    ["staffRoleIds", "staff"],
+    ["paperRoleIds", "paper"],
+  ];
   for (const [key, label] of lists) {
     for (const id of input[key]) {
       if (sameServer && saved[key].includes(id)) continue;

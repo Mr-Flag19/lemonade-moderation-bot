@@ -7,6 +7,9 @@
  * form), so it needs the Message Content intent, which Discord's message
  * search also needs.
  *
+ * Staff with a paper role can copy any message to the paper channel with the
+ * "Send to paper" message command (paper.js).
+ *
  * It also moderates the set server (moderation.js): /timeout, /ban, /warn,
  * /slowmode, /sotw, /purge and /resetnick, registered there only (with /config), with a case log
  * and timers for temporary bans and the SOTW role (GuildModeration tells it
@@ -18,6 +21,7 @@ import { getLemonadeModSettings } from "./settings.js";
 import { handleDm, handleInteraction } from "./flow.js";
 import { handleBanRemove, handleModerationInteraction, registerModerationCommands, startModerationTimers, stopModerationTimers } from "./moderation.js";
 import { handleConfigInteraction } from "./config.js";
+import { handlePaperInteraction } from "./paper.js";
 
 let bot = null;
 
@@ -60,7 +64,7 @@ export async function startLemonadeModBot(token) {
     void handleDm(client, message).catch(failed("a DM"));
   });
   client.on(Events.InteractionCreate, (interaction) => {
-    void (async () => (await handleConfigInteraction(interaction)) || (await handleModerationInteraction(interaction)) || (await handleInteraction(client, interaction)))().catch(async (error) => {
+    void (async () => (await handleConfigInteraction(interaction)) || (await handlePaperInteraction(interaction)) || (await handleModerationInteraction(interaction)) || (await handleInteraction(client, interaction)))().catch(async (error) => {
       failed("a button")(error);
       if (interaction.isRepliable() && !interaction.replied && !interaction.deferred) await interaction.reply({ content: "Something went wrong. Try again in a moment.", flags: 64 }).catch(() => undefined);
     });
