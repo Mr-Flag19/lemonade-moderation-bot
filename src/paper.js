@@ -72,7 +72,7 @@ export function paperPost(message, by) {
     .setColor(LMOD_COLORS.brand)
     .setAuthor({ name: message.member?.displayName ?? message.author.displayName ?? message.author.username, iconURL: message.author.displayAvatarURL({ size: 64 }) })
     .setTimestamp(message.createdAt)
-    .setFooter({ text: `Sent by ${by.name}`, iconURL: by.iconURL });
+    .setFooter({ text: `Forwarded by ${by.name}`, iconURL: by.iconURL });
   const text = shown.content || (shown.embeds[0]?.description ?? "");
   if (text) embed.setDescription(cut(text, 4000));
   if (images[0]) embed.setImage(images[0]);
