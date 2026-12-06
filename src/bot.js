@@ -11,9 +11,6 @@
  * /slowmode, /sotw, /purge and /resetnick, registered there only (with /config), with a case log
  * and timers for temporary bans and the SOTW role (GuildModeration tells it
  * about unbans by hand).
- *
- * A status post in the status channel says whether applications are open,
- * kept as the newest message there (status.js; GuildMessages).
  */
 import { ChannelType, Client, Events, GatewayIntentBits, Partials } from "discord.js";
 import { logger } from "./logger.js";
@@ -21,7 +18,6 @@ import { getLemonadeModSettings } from "./settings.js";
 import { handleDm, handleInteraction } from "./flow.js";
 import { handleBanRemove, handleModerationInteraction, registerModerationCommands, startModerationTimers, stopModerationTimers } from "./moderation.js";
 import { handleConfigInteraction } from "./config.js";
-import { handleStatusChannelMessage, handleStatusPostDelete, stopStatusPost, syncStatusPost } from "./status.js";
 
 let bot = null;
 
@@ -54,16 +50,14 @@ export async function startLemonadeModBot(token) {
   const client = new Client({
     // Every message it sends gets a nonce Discord checks, so a request discord.js retries after a slow answer can't post it twice.
     enforceNonce: true,
-    intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildModeration, GatewayIntentBits.MessageContent, GatewayIntentBits.DirectMessages, GatewayIntentBits.GuildMessages],
-    // discord.js needs Partials.Channel to emit DMs at all; Message lets a delete of an uncached message (the status post after a restart) through.
-    partials: [Partials.Channel, Partials.Message],
+    intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildModeration, GatewayIntentBits.MessageContent, GatewayIntentBits.DirectMessages],
+    // discord.js needs Partials.Channel to emit DMs at all.
+    partials: [Partials.Channel],
   });
   const failed = (what) => (error) => logger.warn({ err: error }, `lemonade moderator: ${what} failed`);
   client.on(Events.MessageCreate, (message) => {
-    // Bots' messages don't move the status post either (status.js).
-    if (message.author.bot) return;
-    if (message.channel.type === ChannelType.DM) void handleDm(client, message).catch(failed("a DM"));
-    else if (message.inGuild()) void handleStatusChannelMessage(client, message).catch(failed("a status channel message"));
+    if (message.author.bot || message.channel.type !== ChannelType.DM) return;
+    void handleDm(client, message).catch(failed("a DM"));
   });
   client.on(Events.InteractionCreate, (interaction) => {
     void (async () => (await handleConfigInteraction(interaction)) || (await handleModerationInteraction(interaction)) || (await handleInteraction(client, interaction)))().catch(async (error) => {
@@ -71,7 +65,6 @@ export async function startLemonadeModBot(token) {
       if (interaction.isRepliable() && !interaction.replied && !interaction.deferred) await interaction.reply({ content: "Something went wrong. Try again in a moment.", flags: 64 }).catch(() => undefined);
     });
   });
-  client.on(Events.MessageDelete, (message) => handleStatusPostDelete(client, message));
   client.on(Events.GuildBanRemove, (ban) => void handleBanRemove(ban.guild.id, ban.user.id).catch(failed("an unban")));
   // Only the set server's invite should add it: anywhere else, it leaves.
   client.on(Events.GuildCreate, (guild) => {
@@ -82,7 +75,6 @@ export async function startLemonadeModBot(token) {
         logger.info({ guildId: guild.id }, "lemonade moderator: added to a server that isn't the set one, left");
       } else {
         await registerModerationCommands(client);
-        void syncStatusPost(client, "startup");
       }
     })().catch(failed("joining a server"));
   });
@@ -90,8 +82,7 @@ export async function startLemonadeModBot(token) {
     logger.info({ tag: client.user?.tag, guilds: client.guilds.cache.size }, "lemonade moderator ready");
     if (bot !== client) return;
     startModerationTimers(client);
-    // Before leaving other servers: a server changed while it was off still has the old post, which it can only delete while there.
-    void syncStatusPost(client, "startup").then(() => leaveOtherServers().catch(failed("leaving other servers")));
+    void leaveOtherServers().catch(failed("leaving other servers"));
   });
   client.on(Events.Error, (error) => logger.warn({ err: error }, "lemonade moderator client error"));
   bot = client;
@@ -108,7 +99,6 @@ export async function startLemonadeModBot(token) {
 
 export async function stopLemonadeModBot() {
   stopModerationTimers();
-  stopStatusPost();
   await bot?.destroy().catch(() => undefined);
   bot = null;
 }

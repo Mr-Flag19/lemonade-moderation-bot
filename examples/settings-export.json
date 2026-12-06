@@ -26,9 +26,6 @@
     "acceptMessage": null,
     "welcomeMessage": null,
     "logChannelId": null,
-    "sotwRoleId": null,
-    "statusChannelId": null,
-    "statusOpenMessage": null,
-    "statusClosedMessage": null
+    "sotwRoleId": null
   }
 }

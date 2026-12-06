@@ -8,7 +8,7 @@
  * folded into the next one, which has every change made until it starts.
  *
  * What it holds:
- *   settings      one object (settings.js reads it with the defaults filled in), with the status post's id
+ *   settings      one object (settings.js reads it with the defaults filled in)
  *   applications  QA applications, by id
  *   cases         punishments from /timeout, /ban and /warn, by id (numbered per server)
  *   caseCounters  the last case number given in each server, so numbers never repeat
@@ -41,12 +41,6 @@ export const DEFAULT_SETTINGS = {
   welcomeMessage: null,
   logChannelId: null,
   sotwRoleId: null,
-  statusChannelId: null,
-  statusOpenMessage: null,
-  statusClosedMessage: null,
-  /** The status post it last posted, and where (status.js); not a setting. */
-  statusPostId: null,
-  statusPostChannelId: null,
 };
 
 const empty = () => ({ version: 1, settings: null, applications: {}, cases: {}, caseCounters: {}, timers: {} });
@@ -169,20 +163,6 @@ export function createStore(file) {
     async putSettings(input) {
       data.settings = { ...DEFAULT_SETTINGS, ...data.settings, ...structuredClone(input), updatedAt: stamp() };
       await save();
-    },
-    /** The status post it last posted, and where (null: none). */
-    getStatusPost() {
-      return { id: data.settings?.statusPostId ?? null, channelId: data.settings?.statusPostChannelId ?? null };
-    },
-    /**
-     * Saves the status post `next` (null: none) only if the saved one is still `previous`, like a guarded UPDATE.
-     * False when it was changed meanwhile (or there are no settings yet).
-     */
-    async claimStatusPost(previous, next) {
-      if (!data.settings || (data.settings.statusPostId ?? null) !== previous) return false;
-      Object.assign(data.settings, { statusPostId: next?.id ?? null, statusPostChannelId: next?.channelId ?? null, updatedAt: stamp() });
-      await save();
-      return true;
     },
     /** A new store's settings: the defaults and this server. Saved settings are left as they are. */
     async ensureSettings(guildId) {

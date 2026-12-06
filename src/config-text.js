@@ -49,8 +49,8 @@ export const CONFIG_IDS = {
   importFile: "file",
 };
 
-/** The panel's sections, in the order people set it up: who reviews applications, who can apply, what they're asked and told, the status post saying whether they're open, then moderation. */
-export const CONFIG_SECTIONS = ["applications", "requirements", "questions", "messages", "status", "moderation"];
+/** The panel's sections, in the order people set it up: who reviews applications, who can apply, what they're asked and told, then moderation. */
+export const CONFIG_SECTIONS = ["applications", "requirements", "questions", "messages", "moderation"];
 
 export function isConfigSection(value) {
   return CONFIG_SECTIONS.includes(value ?? "");
@@ -61,7 +61,6 @@ const TITLES = {
   requirements: "Requirements",
   questions: "Form questions",
   messages: "Messages",
-  status: "Status post",
   moderation: "Moderation",
 };
 
@@ -94,10 +93,6 @@ export function sectionText(section, s) {
   } else if (section === "messages") {
     const shown = (set) => (set ? `"${preview(set, 60)}"` : "Default");
     lines.push(`DM intro: ${shown(s.introMessage)}`, `Denied: ${shown(s.denyMessage)}`, `Accepted: ${shown(s.acceptMessage)}`, `Welcome post: ${shown(s.welcomeMessage)}`);
-  } else if (section === "status") {
-    const shown = (set) => (set ? `"${preview(set, 60)}"` : "Default");
-    lines.push(`Channel: ${channel(s.statusChannelId)}`, `When open: ${shown(s.statusOpenMessage)}`, `When closed: ${shown(s.statusClosedMessage)}`);
-    lines.push(s.statusChannelId ? "Kept as the newest message there, and changed when applications open or close." : "Off until a channel is set.");
   } else {
     lines.push(`Log channel: ${channel(s.logChannelId)}`, `SOTW role: ${role(s.sotwRoleId)}`);
   }
@@ -193,14 +188,6 @@ export function sectionModal(section, s) {
       message("accept", "Accepted", "DMed when they're accepted. Empty: the default", s.acceptMessage, LEMONADE_MOD_DEFAULT_TEXT.accept),
       message("welcome", "Welcome post", "In the welcome channel; {user} mentions them. Empty: the default", s.welcomeMessage, LEMONADE_MOD_DEFAULT_TEXT.welcome),
     );
-  } else if (section === "status") {
-    const message = (id, name, description, set, fallback) =>
-      label(name, description).setTextInputComponent(textInput(id, TextInputStyle.Paragraph, LEMONADE_MOD_LIMITS.message, set, fallback));
-    modal.addLabelComponents(
-      label("Status channel", "A message here always says whether applications are open. Empty: off").setChannelSelectMenuComponent(channelSelect("channel", s.statusChannelId)),
-      message("open", "When open", "What it says while applications are open. Empty: the default", s.statusOpenMessage, LEMONADE_MOD_DEFAULT_TEXT.statusOpen),
-      message("closed", "When closed", "What it says while they're closed. Empty: the default", s.statusClosedMessage, LEMONADE_MOD_DEFAULT_TEXT.statusClosed),
-    );
   } else {
     modal.addLabelComponents(
       label("Log channel", "Where /timeout, /ban and /warn post each case").setChannelSelectMenuComponent(channelSelect("log", s.logChannelId)),
@@ -241,7 +228,6 @@ export function readSection(section, form) {
   }
   if (section === "questions") return { questions: form.text("questions").split("\n").map((q) => q.trim()).filter(Boolean) };
   if (section === "messages") return { introMessage: form.text("intro"), denyMessage: form.text("deny"), acceptMessage: form.text("accept"), welcomeMessage: form.text("welcome") };
-  if (section === "status") return { statusChannelId: one("channel"), statusOpenMessage: form.text("open"), statusClosedMessage: form.text("closed") };
   return { logChannelId: one("log"), sotwRoleId: one("sotw") };
 }
 

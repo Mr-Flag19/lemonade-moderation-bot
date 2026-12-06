@@ -104,13 +104,10 @@ describe("Lemonade Moderator settings on the server", () => {
   };
 
   it("refuses bad input and treats empty messages as the default", () => {
-    for (const bad of [{ guildId: "abc" }, { minMessages: -1 }, { questions: [] }, { questions: Array(11).fill("q") }, { denyMessage: "x".repeat(2001) }, { staffRoleIds: ["nope"] }, { open: "yes" }, { logChannelId: "abc" }, { sotwRoleId: 5 }, { statusChannelId: "abc" }, { statusOpenMessage: "x".repeat(2001) }, { statusClosedMessage: 5 }]) {
+    for (const bad of [{ guildId: "abc" }, { minMessages: -1 }, { questions: [] }, { questions: Array(11).fill("q") }, { denyMessage: "x".repeat(2001) }, { staffRoleIds: ["nope"] }, { open: "yes" }, { logChannelId: "abc" }, { sotwRoleId: 5 }]) {
       assert.equal(lemonadeModSettingsSchema.safeParse({ ...valid, ...bad }).success, false, JSON.stringify(bad));
     }
     assert.equal(lemonadeModSettingsSchema.parse(valid).introMessage, null);
-    // The status post came later: an older file without it means off and the default text.
-    assertMatch(lemonadeModSettingsSchema.parse(valid), { statusChannelId: null, statusOpenMessage: null, statusClosedMessage: null });
-    assertMatch(lemonadeModSettingsSchema.parse({ ...valid, statusChannelId: "200000000000000001", statusOpenMessage: " Open! " }), { statusChannelId: "200000000000000001", statusOpenMessage: "Open!" });
   });
 
   const guild = {
@@ -123,7 +120,7 @@ describe("Lemonade Moderator settings on the server", () => {
     ]),
     roles: new Set(["400000000000000001", "400000000000000002"]),
   };
-  const empty = { guildId: null, checksChannelId: null, formChannelId: null, roleId: null, welcomeChannelId: null, logChannelId: null, sotwRoleId: null, statusChannelId: null, staffRoleIds: [] };
+  const empty = { guildId: null, checksChannelId: null, formChannelId: null, roleId: null, welcomeChannelId: null, logChannelId: null, sotwRoleId: null, staffRoleIds: [] };
 
   it("only takes channels and roles from the set server, of the right kind", () => {
     const input = lemonadeModSettingsSchema.parse(valid);
@@ -132,15 +129,13 @@ describe("Lemonade Moderator settings on the server", () => {
     assert.match(checkSettingsIds({ ...input, staffRoleIds: ["999999999999999999"] }, empty, guild), /staff role/);
     assert.match(checkSettingsIds({ ...input, logChannelId: "300000000000000001" }, empty, guild), /log channel isn't a text channel/);
     assert.equal(checkSettingsIds({ ...input, sotwRoleId: "999999999999999999" }, empty, guild), "The SOTW role isn't a role in the set server.");
-    assert.equal(checkSettingsIds({ ...input, statusChannelId: "300000000000000001" }, empty, guild), "The status channel isn't a text channel in the set server.");
-    assert.equal(checkSettingsIds({ ...input, statusChannelId: "200000000000000001" }, empty, guild), null);
     // Short names stay in capitals ("QA", not "qa").
     assert.equal(checkSettingsIds({ ...input, roleId: "999999999999999999" }, empty, guild), "The QA role isn't a role in the set server.");
   });
 
   it("lets the server be set before the bot is added, but no new channels until it is", () => {
     const input = lemonadeModSettingsSchema.parse(valid);
-    const onlyServer = { ...input, checksChannelId: null, formChannelId: null, roleId: null, welcomeChannelId: null, logChannelId: null, sotwRoleId: null, statusChannelId: null, staffRoleIds: [] };
+    const onlyServer = { ...input, checksChannelId: null, formChannelId: null, roleId: null, welcomeChannelId: null, logChannelId: null, sotwRoleId: null, staffRoleIds: [] };
     assert.equal(checkSettingsIds(onlyServer, empty, null), null);
     assert.match(checkSettingsIds(input, empty, null), /Add the bot to the server first/);
     assert.equal(checkSettingsIds({ ...onlyServer, staffRoleIds: ["400000000000000001"] }, empty, null), "Add the bot to the server first, then pick the staff roles.");
