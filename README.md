@@ -4,7 +4,7 @@ A Discord bot for one server. It does three things there:
 
 - **QA applications.** Someone DMs the bot and presses **Apply for QA**. It runs the auto-checks (messages in the whole server, days since they joined) and posts the results in the checks channel, where staff approve or deny. Approved people answer the form questions one at a time in their DMs, then press **Send application**. Staff accept or deny the answers in the form review channel. Accepting gives the QA role, posts a welcome and DMs them. A deny at any step only sends the denial message.
 - **Moderation.** `/timeout`, `/ban` (temporary or permanent), `/warn`, `/slowmode`, `/sotw` (gives the SOTW role for 6 days 20 hours), `/purge` and `/resetnick`. Timeouts, bans and warns get a numbered case posted in the log channel, with **View previous punishments** and **Reason change** buttons. Temporary bans and the SOTW role end on their own, even if the bot was offline when they were due.
-- **Paper.** Someone with a paper role right-clicks a message (or long-presses it in the mobile app), picks **Apps > Send to paper**, and the bot copies the message to the paper channel once, with its attachments and a link back.
+- **Paper.** Someone with a paper role right-clicks a message (or long-presses it in the mobile app), picks **Apps > Send user feedback**, and the bot copies the message to the paper channel once, with its attachments and a link back.
 
 Everything is set up in Discord with `/config`. The bot only works in the server set by `GUILD_ID` (`1324506639289548840` unless you change it), registers its commands there only, and leaves any other server it's added to.
 
@@ -78,7 +78,7 @@ Who can use each moderation command is set by Discord's default permissions (Tim
 
 ## Paper
 
-Pick the paper channel and the paper roles under **/config > Paper**. Then anyone with one of those roles can right-click a message in the server, choose **Apps > Send to paper**, and the bot posts a copy in the paper channel: who wrote it, where, its text, its attachments (re-uploaded, so they survive the original being deleted) and a **Go to message** button.
+Pick the paper channel and the paper roles under **/config > Paper**. Then anyone with one of those roles can right-click a message in the server, choose **Apps > Send user feedback**, and the bot posts a copy in the paper channel: who wrote it, where, its text, its attachments (re-uploaded, so they survive the original being deleted) and a **Go to message** button.
 
 - The command shows in everyone's Apps menu, but it only works for the paper roles, and the bot checks that itself (Manage Server doesn't count). Everyone else is told privately that they need a paper role.
 - Each message is copied once. Using it again says it was already sent. If posting fails, it can be tried again.

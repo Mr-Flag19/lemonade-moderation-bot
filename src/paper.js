@@ -1,6 +1,6 @@
 /**
  * Lemonade Moderator's paper command: a message context-menu command (right
- * click a message > Apps > "Send to paper"). When someone with one of the
+ * click a message > Apps > "Send user feedback"). When someone with one of the
  * paper roles (/config > Paper) uses it on a message in the set server, it
  * copies the message to the paper channel: who wrote it, its text, its
  * attachments (re-uploaded, see reuploads.js) and a link back. Each message

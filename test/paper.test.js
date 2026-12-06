@@ -13,7 +13,7 @@ const settingsRow = { guildId: GUILD, paperChannelId: PAPER, paperRoleIds: [STAF
 
 let store;
 
-/** A "Send to paper" use on a message in CHANNEL: what the person was told is in `replies`, what was posted in `send`. */
+/** A "Send user feedback" use on a message in CHANNEL: what the person was told is in `replies`, what was posted in `send`. */
 function setup(opts = {}) {
   const send = mock.fn(opts.send ?? (async () => ({})));
   const author = { id: "500000000000000001", username: "sam", displayName: "Sam", bot: false, displayAvatarURL: () => "https://cdn.discordapp.com/a.png" };
@@ -59,8 +59,8 @@ beforeEach(async () => {
 });
 
 describe("Lemonade Moderator paper command", () => {
-  it("is a message command for servers, named Send to paper", () => {
-    assert.equal(PAPER_COMMAND.name, "Send to paper");
+  it("is a message command for servers, named Send user feedback", () => {
+    assert.equal(PAPER_COMMAND.name, "Send user feedback");
     assert.equal(PAPER_COMMAND.type, ApplicationCommandType.Message);
     assert.deepEqual(PAPER_COMMAND.contexts, [InteractionContextType.Guild]);
   });
