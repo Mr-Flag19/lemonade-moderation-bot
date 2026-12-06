@@ -30,9 +30,6 @@ export async function getLemonadeModSettings() {
     welcomeMessage: row?.welcomeMessage ?? null,
     logChannelId: row?.logChannelId ?? null,
     sotwRoleId: row?.sotwRoleId ?? null,
-    statusChannelId: row?.statusChannelId ?? null,
-    statusOpenMessage: row?.statusOpenMessage ?? null,
-    statusClosedMessage: row?.statusClosedMessage ?? null,
   };
 }
 
@@ -46,40 +43,12 @@ export function savedSettingsGuildId() {
 
 export async function saveLemonadeModSettings(input) {
   await getStore().putSettings(input);
-  invalidateLemonadeModSettings();
-}
-
-// For every-message checks (status.js): building the settings on every message in a busy server is wasteful.
-// Saving clears it; the TTL only covers a change made straight in the data file.
-const CACHE_MS = 60_000;
-let cached = null;
-
-/** The settings, read at most once a minute (and fresh right after a save). */
-export function getLemonadeModSettingsCached() {
-  if (!cached || Date.now() - cached.at > CACHE_MS) {
-    const value = getLemonadeModSettings();
-    cached = { at: Date.now(), value };
-    // A failed read isn't kept.
-    value.catch(() => {
-      if (cached?.value === value) cached = null;
-    });
-  }
-  return cached.value;
-}
-
-export function invalidateLemonadeModSettings() {
-  cached = null;
 }
 
 /** A message's text: what's set with /config, or the default. */
 export function textOf(settings, key) {
-  const set = { intro: settings.introMessage, deny: settings.denyMessage, accept: settings.acceptMessage, welcome: settings.welcomeMessage, statusOpen: settings.statusOpenMessage, statusClosed: settings.statusClosedMessage }[key];
+  const set = { intro: settings.introMessage, deny: settings.denyMessage, accept: settings.acceptMessage, welcome: settings.welcomeMessage }[key];
   return set ?? LEMONADE_MOD_DEFAULT_TEXT[key];
-}
-
-/** Whether DMs can apply now: open, and nothing it needs is missing (what flow.js's readyGuild also asks, bar the bot being in the server). Pure. */
-export function takingApplications(settings) {
-  return settings.open && missingSettings(settings).length === 0;
 }
 
 /** Settings it can't take applications without, as /config names them (the moderation ones aren't needed for applications). Pure. */
@@ -108,7 +77,6 @@ export function checkSettingsIds(input, saved, guild) {
     ["roleId", "QA role", "role"],
     ["logChannelId", "Log channel", text],
     ["sotwRoleId", "SOTW role", "role"],
-    ["statusChannelId", "Status channel", text],
   ];
   // "Checks channel" becomes "checks channel", but "QA role" and "SOTW role" keep their capitals.
   const lower = (label) => label.replace(/^[A-Z](?=[a-z])/, (first) => first.toLowerCase());

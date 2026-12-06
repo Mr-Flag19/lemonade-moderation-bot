@@ -6,15 +6,13 @@
  * (the settings as a JSON file) and Import (that file back, all at once).
  * Every change is checked against the settings schema and the server, and saved at once (a
  * newly picked QA or SOTW role also needs Manage Roles, a role below theirs
- * and no moderator permissions: handedOutRoleBlocker);
- * a change the status post shows (open or closed, its channel or text) updates it at once.
+ * and no moderator permissions: handedOutRoleBlocker).
  * The builders are in config-text.js.
  */
 import { MessageFlags, PermissionFlagsBits } from "discord.js";
 import { logger } from "./logger.js";
 import { withKeyedLock } from "./keyed-lock.js";
 import { checkSettingsIds, getLemonadeModSettings, saveLemonadeModSettings, savedSettingsGuildId, settingsIdsOf } from "./settings.js";
-import { statusChannelProblem, statusKey, syncStatusPost } from "./status.js";
 import { CONFIG_FILE_MAX_BYTES, CONFIG_IDS, configPanel, exportSettings, handedOutRoleBlocker, importModal, isConfigSection, mergeSettings, readSection, readSettingsFile, sectionModal } from "./config-text.js";
 
 const NO_PINGS = { parse: [] };
@@ -52,11 +50,8 @@ async function update(guild, member, change) {
     });
     const blocker = handedOutRoleBlocker(picked, { owner: guild.ownerId === member.id, manageRoles: member.permissions.has(PermissionFlagsBits.ManageRoles), highestPosition: member.roles.highest.position });
     if (blocker) throw new ConfigError(`Nothing was saved: ${blocker}`);
-    const statusProblem = next.statusChannelId && next.statusChannelId !== current.statusChannelId ? statusChannelProblem(guild, next.statusChannelId) : null;
-    if (statusProblem) throw new ConfigError(`Nothing was saved: ${statusProblem}`);
     await saveLemonadeModSettings(next);
     const saved = await getLemonadeModSettings();
-    if (statusKey(saved) !== statusKey(current)) void syncStatusPost(guild.client, "update");
     return saved;
   });
 }
@@ -100,7 +95,7 @@ async function run(interaction) {
     await interaction.reply({ ...panelMessage(settings), flags: MessageFlags.Ephemeral | MessageFlags.IsComponentsV2 });
     return;
   }
-  // "lmod:cfg-edit:status" is the action "lmod:cfg-edit" for the section "status".
+  // "lmod:cfg-edit:questions" is the action "lmod:cfg-edit" for the section "questions".
   const [prefix, name, section] = interaction.customId.split(":");
   const action = `${prefix}:${name}`;
   const { settings, guild, member } = await allowed(interaction);

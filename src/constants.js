@@ -6,8 +6,7 @@
  * and accepting it gives the QA role and a welcome. Set up in that server with
  * /config by anyone with Manage Server (config.js).
  * It also moderates that server: /timeout, /ban (temporary or permanent),
- * /warn, /slowmode, /sotw, /purge and /resetnick, with a case log (moderation.js),
- * A status post in a channel says whether applications are open (status.js).
+ * /warn, /slowmode, /sotw, /purge and /resetnick, with a case log (moderation.js).
  */
 
 /** Where an application is:
@@ -48,8 +47,6 @@ export const LEMONADE_MOD_DEFAULT_TEXT = {
   deny: "Thanks for applying for Lemonade QA. Unfortunately your application wasn't accepted this time.",
   accept: "Welcome to Lemonade QA! You've been given the QA role.",
   welcome: "Welcome to QA, {user}!",
-  statusOpen: "Lemonade QA applications are **open**! DM me to apply.",
-  statusClosed: "Lemonade QA applications are **closed** right now. Check back later!",
 };
 
 /**
@@ -67,8 +64,6 @@ export const LEMONADE_MOD_DEFAULT_TEXT = {
  *   introMessage, denyMessage, acceptMessage, welcomeMessage   Null: the default text (LEMONADE_MOD_DEFAULT_TEXT).
  *   logChannelId      Moderation: where /timeout, /ban and /warn post each case.
  *   sotwRoleId        Moderation: the role /sotw gives for 6 days 20 hours.
- *   statusChannelId   Status post: the channel where a message saying whether applications are open stays at the bottom (null: off).
- *   statusOpenMessage, statusClosedMessage   The status post's text while applications are open / closed. Null: the default text.
  */
 
 /**

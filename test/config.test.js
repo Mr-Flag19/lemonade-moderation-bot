@@ -7,10 +7,6 @@ import { LEMONADE_MOD_DEFAULT_QUESTIONS } from "../src/constants.js";
 import { CONFIG_COMMAND, CONFIG_SECTIONS, configPanel, exportSettings, mergeSettings, readSection, readSettingsFile, sectionModal } from "../src/config-text.js";
 import { handleConfigInteraction } from "../src/config.js";
 import { MODERATION_COMMAND_NAMES } from "../src/moderation-text.js";
-import { withKeyedLock } from "../src/keyed-lock.js";
-
-/** Waits for the status post syncs a save queued. */
-const statusSynced = () => withKeyedLock("lemonade-mod-status", async () => undefined);
 
 const settings = {
   open: true,
@@ -30,9 +26,6 @@ const settings = {
   welcomeMessage: null,
   logChannelId: "200000000000000004",
   sotwRoleId: "400000000000000003",
-  statusChannelId: "200000000000000005",
-  statusOpenMessage: null,
-  statusClosedMessage: "Closed for now.",
 };
 
 const form = (text, picked = {}) => ({ text: (id) => text[id] ?? "", picked: (id) => picked[id] ?? [] });
@@ -60,7 +53,7 @@ describe("/config command and panel", () => {
 
   it("stays under Discord's 4000 characters of text with the longest settings", () => {
     // Markdown characters are escaped, which doubles them.
-    const long = { ...settings, questions: Array.from({ length: 10 }, () => "*_".repeat(150)), introMessage: "*".repeat(2000), denyMessage: "_".repeat(2000), acceptMessage: "~".repeat(2000), welcomeMessage: "`".repeat(2000), statusOpenMessage: "*".repeat(2000), statusClosedMessage: "_".repeat(2000), staffRoleIds: Array.from({ length: 20 }, (_, i) => `4000000000000001${String(i).padStart(2, "0")}`) };
+    const long = { ...settings, questions: Array.from({ length: 10 }, () => "*_".repeat(150)), introMessage: "*".repeat(2000), denyMessage: "_".repeat(2000), acceptMessage: "~".repeat(2000), welcomeMessage: "`".repeat(2000), staffRoleIds: Array.from({ length: 20 }, (_, i) => `4000000000000001${String(i).padStart(2, "0")}`) };
     // Every text display's content, as Discord counts it.
     let total = 0;
     JSON.stringify(configPanel(long).toJSON(), (key, value) => {
@@ -80,9 +73,6 @@ describe("/config command and panel", () => {
     const apps = JSON.stringify(sectionModal("applications", settings).toJSON());
     assert.ok(apps.includes('"id":"200000000000000001"'));
     assert.ok(JSON.stringify(sectionModal("questions", settings).toJSON()).includes("Roblox Username:\\nHow old are you?"));
-    const statusForm = JSON.stringify(sectionModal("status", settings).toJSON());
-    assert.ok(statusForm.includes('"id":"200000000000000005"'));
-    assert.ok(statusForm.includes("Closed for now."));
   });
 });
 
@@ -91,7 +81,6 @@ describe("/config forms", () => {
     assert.deepEqual(readSection("applications", form({}, { checks: ["200000000000000009"], staff: ["400000000000000001", "400000000000000002"] })), { checksChannelId: "200000000000000009", formChannelId: null, welcomeChannelId: null, roleId: null, staffRoleIds: ["400000000000000001", "400000000000000002"] });
     assert.deepEqual(readSection("requirements", form({ messages: "200", days: " 7 ", reapply: "0" })), { minMessages: 200, minDays: 7, reapplyDays: 0 });
     assert.deepEqual(readSection("questions", form({ questions: "One?\n\n  Two?  \n" })), { questions: ["One?", "Two?"] });
-    assert.deepEqual(readSection("status", form({ open: "Apply now!", closed: "" }, { channel: ["200000000000000005"] })), { statusChannelId: "200000000000000005", statusOpenMessage: "Apply now!", statusClosedMessage: "" });
     assert.deepEqual(readSection("moderation", form({}, { log: ["200000000000000004"], sotw: ["400000000000000003"] })), { logChannelId: "200000000000000004", sotwRoleId: "400000000000000003" });
   });
 
@@ -136,19 +125,10 @@ describe("/config export and import", () => {
 
 // --- The handler, with fake interactions ---------------------------------------------
 
-/** What the status post sync sent to each channel. */
-const sent = new Map();
 const channelOf = (id) => ({
   id,
   guildId: GUILD,
   type: ChannelType.GuildText,
-  // The bot can't embed links in the welcome channel (…003).
-  permissionsFor: () => ({ has: (bit) => id !== "200000000000000003" || bit !== PermissionFlagsBits.EmbedLinks }),
-  send: async (payload) => {
-    sent.set(id, [...(sent.get(id) ?? []), payload]);
-    return { id: `7000000000000000${String(sent.get(id).length).padStart(2, "0")}`, delete: async () => undefined };
-  },
-  messages: { fetch: async () => ({ first: () => undefined }), edit: async () => undefined, delete: async () => undefined },
 });
 const channels = new Map(["200000000000000001", "200000000000000002", "200000000000000003", "200000000000000004", "200000000000000005"].map((id) => [id, channelOf(id)]));
 const guild = {
@@ -171,9 +151,6 @@ const guild = {
   },
 };
 guild.client = { guilds: { cache: new Map([[GUILD, guild]]) }, channels: { cache: channels } };
-
-/** The channels the status post was posted in since the test started, in order. */
-const statusPostsIn = () => [...sent.entries()].flatMap(([id, payloads]) => payloads.map(() => id));
 
 function fakeInteraction(kind, input) {
   const calls = { reply: [], editReply: [], followUp: [], showModal: [] };
@@ -216,7 +193,6 @@ describe("/config handler", () => {
     store = memoryStore();
     await store.putSettings({ ...settings });
     saved = [];
-    sent.clear();
     const put = store.putSettings;
     store.putSettings = async (input) => {
       saved.push(input);
@@ -257,39 +233,6 @@ describe("/config handler", () => {
     assert.equal(saved[0].open, false);
     assert.equal(store.getSettings().open, false);
     assert.ok(JSON.stringify(calls.editReply[0]).includes("lmod:cfg-open"));
-    // The status post says so at once.
-    await statusSynced();
-    assert.deepEqual(statusPostsIn(), ["200000000000000005"]);
-    assert.equal(sent.get("200000000000000005")[0].embeds[0].toJSON().description, "Closed for now.");
-  });
-
-  it("only touches the status post when something it shows changed", async () => {
-    const getTextInputValue = (id) => ({ messages: "10", days: "1", reapply: "1" })[id] ?? "";
-    const requirements = fakeInteraction("modal", { customId: "lmod:cfg-save:requirements", fields: { getTextInputValue } });
-    await handleConfigInteraction(requirements.interaction);
-    await statusSynced();
-    assert.equal(saved.length, 1);
-    assert.deepEqual(statusPostsIn(), []);
-    const getField = (id) => ({ values: id === "channel" ? ["200000000000000004"] : [] });
-    const moved = fakeInteraction("modal", { customId: "lmod:cfg-save:status", fields: { getField, getTextInputValue: () => "" } });
-    await handleConfigInteraction(moved.interaction);
-    await statusSynced();
-    assertMatch(saved[1], { statusChannelId: "200000000000000004", statusClosedMessage: null });
-    assert.deepEqual(statusPostsIn(), ["200000000000000004"]);
-  });
-
-  it("refuses a status channel that isn't in the server, saving nothing", async () => {
-    const getField = (id) => ({ values: id === "channel" ? ["299999999999999999"] : [] });
-    const { interaction, calls } = fakeInteraction("modal", { customId: "lmod:cfg-save:status", fields: { getField, getTextInputValue: () => "" } });
-    await handleConfigInteraction(interaction);
-    assert.ok(JSON.stringify(calls.followUp).includes("Nothing was saved: The status channel isn't a text channel in the set server."));
-    // One it can't post in.
-    const noEmbeds = fakeInteraction("modal", { customId: "lmod:cfg-save:status", fields: { getField: (id) => ({ values: id === "channel" ? ["200000000000000003"] : [] }), getTextInputValue: () => "" } });
-    await handleConfigInteraction(noEmbeds.interaction);
-    assert.ok(JSON.stringify(noEmbeds.calls.followUp).includes("Nothing was saved: I need Embed Links in the status channel to post there."));
-    await statusSynced();
-    assert.equal(saved.length, 0);
-    assert.deepEqual(statusPostsIn(), []);
   });
 
   it("refuses a channel or role that isn't in the server, saving nothing", async () => {

@@ -38,8 +38,4 @@ export const lemonadeModSettingsSchema = z.object({
   welcomeMessage: text,
   logChannelId: id,
   sotwRoleId: id,
-  // Added after the rest: left out (an older import file) means off and the default text.
-  statusChannelId: id.default(null),
-  statusOpenMessage: text.default(null),
-  statusClosedMessage: text.default(null),
 });
