@@ -7,7 +7,7 @@
  * /config by anyone with Manage Server (config.js).
  * It also moderates that server: /timeout, /ban (temporary or permanent),
  * /warn, /slowmode, /sotw, /purge and /resetnick, with a case log (moderation.js),
- * and copies a message to a channel when staff use "Send to paper" on it (paper.js).
+ * and copies a message to a channel when staff use "Send user feedback" on it (paper.js).
  */
 
 /** Where an application is:
@@ -66,7 +66,7 @@ export const LEMONADE_MOD_DEFAULT_TEXT = {
  *   introMessage, denyMessage, acceptMessage, welcomeMessage   Null: the default text (LEMONADE_MOD_DEFAULT_TEXT).
  *   logChannelId      Moderation: where /timeout, /ban and /warn post each case.
  *   sotwRoleId        Moderation: the role /sotw gives for 6 days 20 hours.
- *   paperChannelId    Paper: where a message is copied when one of paperRoleIds uses "Send to paper" on it (null: off).
+ *   paperChannelId    Paper: where a message is copied when one of paperRoleIds uses "Send user feedback" on it (null: off).
  *   paperRoleIds      The only roles who can use it (empty: off).
  */
 
@@ -79,7 +79,7 @@ export const LEMONADE_MOD_DEFAULT_TEXT = {
 export const LEMONADE_MOD_CASE_TYPES = ["warn", "timeout", "ban"];
 
 /** The name of the message context-menu command (right click a message > Apps) that copies it to the paper channel. */
-export const LEMONADE_MOD_PAPER_COMMAND = "Send to paper";
+export const LEMONADE_MOD_PAPER_COMMAND = "Send user feedback";
 
 /** {user} in a message becomes a mention of them. */
 export function fillLemonadeModText(text, userId) {

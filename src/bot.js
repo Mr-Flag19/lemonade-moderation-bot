@@ -8,7 +8,7 @@
  * search also needs.
  *
  * Staff with a paper role can copy any message to the paper channel with the
- * "Send to paper" message command (paper.js).
+ * "Send user feedback" message command (paper.js).
  *
  * It also moderates the set server (moderation.js): /timeout, /ban, /warn,
  * /slowmode, /sotw, /purge and /resetnick, registered there only (with /config), with a case log
