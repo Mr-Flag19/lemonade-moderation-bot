@@ -78,7 +78,7 @@ describe("Lemonade Moderator paper command", () => {
     // The writer is at the top and whoever sent it is in the footer; there are no Author, Channel or Sent here by fields.
     const embed = payload.embeds[0].toJSON();
     assert.equal(embed.author.name, "Sam");
-    assert.deepEqual(embed.footer, { text: "Sent by Flagmas", icon_url: "https://cdn.discordapp.com/b.png" });
+    assert.deepEqual(embed.footer, { text: "Forwarded by Flagmas", icon_url: "https://cdn.discordapp.com/b.png" });
     assert.ok(!embed.fields?.length);
     assert.ok(!json.includes("Sent here by"));
     assert.ok(json.includes("Go to message"));
