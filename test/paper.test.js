@@ -39,8 +39,8 @@ function setup(opts = {}) {
     guildId: opts.guildId ?? GUILD,
     targetId: MESSAGE,
     targetMessage: message,
-    user: { id: "500000000000000002", bot: false },
-    member: { roles: { cache: new Map((opts.roles ?? [STAFF_ROLE]).map((id) => [id, {}])) } },
+    user: { id: "500000000000000002", bot: false, displayName: "Flag", username: "flagmas", displayAvatarURL: () => "https://cdn.discordapp.com/b.png" },
+    member: { displayName: "Flagmas", roles: { cache: new Map((opts.roles ?? [STAFF_ROLE]).map((id) => [id, {}])) } },
     guild: { id: GUILD, channels: { fetch: mock.fn(async () => paperChannel) } },
     deferred: false,
     isMessageContextMenuCommand: () => opts.kind !== "other",
@@ -75,7 +75,12 @@ describe("Lemonade Moderator paper command", () => {
     const payload = send.mock.calls[0].arguments[0];
     const json = JSON.stringify(payload);
     assert.ok(json.includes("the bug happens when you jump"));
-    assert.ok(json.includes("<@500000000000000002>"));
+    // The writer is at the top and whoever sent it is in the footer; there are no Author, Channel or Sent here by fields.
+    const embed = payload.embeds[0].toJSON();
+    assert.equal(embed.author.name, "Sam");
+    assert.deepEqual(embed.footer, { text: "Sent by Flagmas", icon_url: "https://cdn.discordapp.com/b.png" });
+    assert.ok(!embed.fields?.length);
+    assert.ok(!json.includes("Sent here by"));
     assert.ok(json.includes("Go to message"));
     assert.deepEqual(payload.allowedMentions, { parse: [] });
     assert.match(replies[0].content, /^Sent to <#200000000000000009>\.$/);
