@@ -103,7 +103,7 @@ async function assertHomeGuild(interaction) {
 
 function recordOf(row) {
   const type = LEMONADE_MOD_CASE_TYPES.includes(row.type) ? row.type : "warn";
-  return { number: row.number, type, userId: row.userId, userTag: row.userTag, moderatorId: row.moderatorId, punishment: row.punishment, reason: row.reason, edited: Array.isArray(row.reasonHistory) && row.reasonHistory.length > 0, createdAt: row.createdAt };
+  return { number: row.number, type, userId: row.userId, userTag: row.userTag, moderatorId: row.moderatorId, moderatorName: row.moderatorName, punishment: row.punishment, reason: row.reason, edited: Array.isArray(row.reasonHistory) && row.reasonHistory.length > 0, createdAt: row.createdAt };
 }
 
 /** The next case number in a server. Never one that's already used, even if the counter was lost. */
@@ -114,6 +114,12 @@ export function reserveCaseNumber(guildId) {
     await store.setCaseCounter(guildId, next);
     return next;
   });
+}
+
+/** A saved case's log post. Cases from before the moderator's username was saved look it up (their ID if that fails). */
+async function savedCasePost(client, row) {
+  const moderatorName = row.moderatorName ?? (await client.users.fetch(row.moderatorId).catch(() => null))?.username ?? row.moderatorId;
+  return caseLogPost({ ...recordOf(row), moderatorName });
 }
 
 async function getCase(guildId, number) {
@@ -134,7 +140,7 @@ async function logChannel(guild, channelId) {
 async function recordPunishment(interaction, input) {
   let row;
   try {
-    row = await getStore().createCase({ guildId: interaction.guildId, number: input.number, type: input.type, userId: input.user.id, userTag: input.user.tag.slice(0, 100), moderatorId: interaction.user.id, punishment: input.punishment, reason: input.reason, reasonHistory: [] });
+    row = await getStore().createCase({ guildId: interaction.guildId, number: input.number, type: input.type, userId: input.user.id, userTag: input.user.tag.slice(0, 100), moderatorId: interaction.user.id, moderatorName: interaction.user.username, punishment: input.punishment, reason: input.reason, reasonHistory: [] });
   } catch (error) {
     logger.error({ err: error, case: input.number }, "lemonade moderator: couldn't save a case");
     return "\n⚠️ I couldn't save or log it. Please note it down by hand.";
@@ -439,7 +445,7 @@ async function submitReason(interaction, number) {
       const channel = await logChannel(interaction.guild, row.logChannelId);
       message = await channel.messages.fetch(row.logMessageId ?? "");
     }
-    await message.edit(caseLogPost(recordOf(row)));
+    await message.edit(await savedCasePost(interaction.client, row));
   } catch (error) {
     logger.warn({ err: error, case: row.number }, "lemonade moderator: couldn't edit a case post");
     await interaction.editReply({ content: "The reason was saved, but I couldn't update the log post.", allowedMentions: NO_PINGS });
