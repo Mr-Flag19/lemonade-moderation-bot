@@ -3,7 +3,7 @@
 A Discord bot for one server. It does two things there:
 
 - **QA applications.** Someone DMs the bot and presses **Apply for QA**. It runs the auto-checks (messages in the whole server, days since they joined) and posts the results in the checks channel, where staff approve or deny. Approved people answer the form questions one at a time in their DMs, then press **Send application**. Staff accept or deny the answers in the form review channel. Accepting gives the QA role, posts a welcome and DMs them. A deny at any step only sends the denial message.
-- **Moderation.** `/timeout`, `/ban` (temporary or permanent), `/warn`, `/slowmode` and `/purge`. Timeouts, bans and warns get a numbered case posted in the log channel, with **View previous punishments** and **Reason change** buttons. Temporary bans end on their own, even if the bot was offline when they were due.
+- **Moderation.** `/timeout`, `/ban` (temporary or permanent), `/warn`, `/slowmode` and `/purge`. Timeouts, bans and warns are DMed to the person (the reason, case number and moderator's username) and get a numbered case posted in the log channel, with **View previous punishments** and **Reason change** buttons. Temporary bans end on their own, even if the bot was offline when they were due.
 
 Everything is set up in Discord with `/config`. The bot only works in the server set by `GUILD_ID` (`1324506639289548840` unless you change it), registers its commands there only, and leaves any other server it's added to.
 
