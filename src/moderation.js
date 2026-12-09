@@ -66,9 +66,12 @@ function fetchMember(guild, userId) {
   return nullIf(RESTJSONErrorCodes.UnknownMember, guild.members.fetch({ user: userId, force: true }));
 }
 
+// TEMPORARY, for testing: moderators can punish themselves. Set to false (or revert the commit that added it) when done.
+const SELF_PUNISH_TEST = true;
+
 /** Why the moderator can't punish this person, or null. Pure, exported for tests. */
 export function moderationBlocker(input) {
-  if (input.targetId === input.moderatorId) return "You can't punish yourself.";
+  if (input.targetId === input.moderatorId) return SELF_PUNISH_TEST ? null : "You can't punish yourself.";
   if (input.targetId === input.botId) return "I can't punish myself.";
   if (input.targetId === input.ownerId) return "You can't punish the server owner.";
   if (input.targetTop !== null && input.moderatorId !== input.ownerId && input.moderatorTop <= input.targetTop) return "You can't punish someone whose top role is equal to or higher than yours.";
@@ -321,6 +324,8 @@ async function banCommand(interaction) {
   // People who already left can still be banned.
   const member = await fetchMember(guild, user.id);
   assertCanModerate(interaction, user, member);
+  // Nobody can lift their own permanent ban, so testing on yourself is temporary bans only.
+  if (duration === null && user.id === interaction.user.id) throw new ModerationError("You can't permanently ban yourself. Use a duration like `1m`.");
   if (member && !member.bannable) throw new ModerationError("I can't ban that member. My role must be above theirs and I need Ban Members.");
 
   const length = duration === null ? "permanent" : formatDuration(duration);

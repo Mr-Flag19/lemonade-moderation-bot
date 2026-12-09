@@ -43,9 +43,10 @@ describe("Lemonade Moderator durations", () => {
 
 describe("Lemonade Moderator who can be punished", () => {
   const base = { targetId: "2", moderatorId: "1", botId: "9", ownerId: "8", targetTop: 5, moderatorTop: 10 };
-  it("refuses themselves, the bot, the owner and anyone at or above their top role", () => {
+  it("refuses the bot, the owner and anyone at or above their top role", () => {
     assert.equal(moderationBlocker(base), null);
-    assert.match(moderationBlocker({ ...base, targetId: "1" }), /yourself/);
+    // Temporary, for testing: yourself is allowed, whatever your role.
+    assert.equal(moderationBlocker({ ...base, targetId: "1", targetTop: 10 }), null);
     assert.match(moderationBlocker({ ...base, targetId: "9" }), /myself/);
     assert.match(moderationBlocker({ ...base, targetId: "8" }), /server owner/);
     assert.match(moderationBlocker({ ...base, targetTop: 10 }), /equal to or higher/);
@@ -222,6 +223,22 @@ describe("Lemonade Moderator punishment DMs", () => {
   it("takes the ban DM back when the ban fails", async () => {
     const { events } = await punish("ban", { options: { duration: "7d" }, banFails: true });
     assert.deepEqual(events, ["dm", "dm deleted"]);
+  });
+});
+
+describe("Lemonade Moderator testing on yourself (temporary)", () => {
+  const self = "600000000000000001";
+
+  it("allows a warn, timeout or temporary ban", async () => {
+    assert.deepEqual((await punish("warn", { targetId: self })).events, ["dm"]);
+    assert.deepEqual((await punish("timeout", { targetId: self, options: { duration: "1m" } })).events, ["timeout", "dm"]);
+    assert.deepEqual((await punish("ban", { targetId: self, options: { duration: "1m" } })).events, ["dm", "ban"]);
+  });
+
+  it("refuses a permanent ban", async () => {
+    const { reply, events } = await punish("ban", { targetId: self, options: { duration: "permanent" } });
+    assert.deepEqual(events, []);
+    assert.ok(reply.includes("You can't permanently ban yourself."));
   });
 });
 
