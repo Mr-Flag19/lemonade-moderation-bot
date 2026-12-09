@@ -185,7 +185,7 @@ const DM_TITLES = {
 export function punishmentDm({ type, server, avatarURL, length = null, endsAt = null, reason, number, moderatorName }) {
   const lines = [`**Reason:** ${reason}`];
   // What happens next. Discord shows the time as a live countdown in their own time zone.
-  if (type === "warn") lines.push("", "This is on your record. Further rule breaks may lead to a timeout or ban.");
+  if (type === "warn") lines.push("", "Further rule breaks may lead to a timeout or ban.");
   else if (endsAt) lines.push("", `**Ends:** <t:${Math.floor(endsAt.getTime() / 1000)}:R>`);
   const embed = new EmbedBuilder()
     .setColor(COLORS[type])

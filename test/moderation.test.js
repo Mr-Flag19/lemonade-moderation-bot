@@ -202,7 +202,7 @@ describe("Lemonade Moderator punishment DMs", () => {
     const warn = dmOf({ type: "warn" });
     assert.equal(warn.title, "You've been warned in Lemonade");
     assert.equal(warn.thumbnail.url, avatarURL);
-    assert.equal(warn.description, "**Reason:** spam\n\nThis is on your record. Further rule breaks may lead to a timeout or ban.");
+    assert.equal(warn.description, "**Reason:** spam\n\nFurther rule breaks may lead to a timeout or ban.");
     assert.equal(warn.footer.text, "Case #7 · alex_mod");
   });
 
