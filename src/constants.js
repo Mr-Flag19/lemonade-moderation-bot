@@ -5,7 +5,7 @@
  * deny every attempt; approved people answer the form in DMs, staff review it,
  * and accepting it gives the QA role and a welcome. Set up in that server with
  * /config by anyone with Manage Server (config.js).
- * It also moderates that server: /timeout, /ban (temporary or permanent),
+ * It also moderates that server: /timeout, /ban, /tempban,
  * /warn, /slowmode and /purge, with a case log (moderation.js).
  */
 
@@ -62,7 +62,7 @@ export const LEMONADE_MOD_DEFAULT_TEXT = {
  *   reapplyDays       Days before someone denied can apply again (0: any time).
  *   questions
  *   introMessage, denyMessage, acceptMessage, welcomeMessage   Null: the default text (LEMONADE_MOD_DEFAULT_TEXT).
- *   logChannelId      Moderation: where /timeout, /ban and /warn post each case.
+ *   logChannelId      Moderation: where /timeout, /ban, /tempban and /warn post each case.
  */
 
 /**

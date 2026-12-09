@@ -96,8 +96,8 @@ describe("Lemonade Moderator case posts", () => {
     assert.equal(casePermission("warn"), PermissionFlagsBits.ModerateMembers);
   });
 
-  it("registers its five commands, each needing a moderation permission by default", () => {
-    assert.deepEqual(MODERATION_COMMANDS.map((c) => c.name).sort(), ["ban", "purge", "slowmode", "timeout", "warn"]);
+  it("registers its six commands, each needing a moderation permission by default", () => {
+    assert.deepEqual(MODERATION_COMMANDS.map((c) => c.name).sort(), ["ban", "purge", "slowmode", "tempban", "timeout", "warn"]);
     for (const c of MODERATION_COMMANDS) assert.ok(c.default_member_permissions, c.name);
   });
 
@@ -147,6 +147,7 @@ async function punish(commandName, { options = {}, targetId = USER, dmFails = fa
   const events = [];
   let dm;
   let reply;
+  let banOptions;
   const user = {
     id: targetId,
     tag: "sam",
@@ -171,8 +172,9 @@ async function punish(commandName, { options = {}, targetId = USER, dmFails = fa
     },
     members: {
       fetch: async () => member,
-      ban: async () => {
+      ban: async (id, input) => {
         if (banFails) throw new Error("no");
+        banOptions = input;
         events.push("ban");
       },
     },
@@ -191,7 +193,7 @@ async function punish(commandName, { options = {}, targetId = USER, dmFails = fa
     deferReply: async () => undefined,
     editReply: async (payload) => void (reply = payload.content),
   });
-  return { reply, dm, events };
+  return { reply, dm, events, banOptions };
 }
 
 describe("Lemonade Moderator punishment DMs", () => {
@@ -220,23 +222,55 @@ describe("Lemonade Moderator punishment DMs", () => {
   it("is sent for a warn, a timeout and a ban (before the ban)", async () => {
     assert.deepEqual((await punish("warn")).events, ["dm"]);
     assert.deepEqual((await punish("timeout", { options: { duration: "10m" } })).events, ["timeout", "dm"]);
-    const ban = await punish("ban", { options: { duration: "permanent" } });
+    const ban = await punish("ban");
     assert.deepEqual(ban.events, ["dm", "ban"]);
     assert.equal(ban.dm.title, "You've been permanently banned from Lemonade");
-    const temporary = await punish("ban", { options: { duration: "7d" } });
+    const temporary = await punish("tempban", { options: { duration: "7d" } });
     assert.match(temporary.dm.description, /\*\*Ends:\*\* <t:\d+:R>/);
     assert.equal(temporary.dm.thumbnail.url, "https://cdn.discordapp.com/avatars/sam.png");
   });
 
   it("still punishes when the DM can't be sent, and tells the moderator", async () => {
-    const { reply, events } = await punish("ban", { options: { duration: "7d" }, dmFails: true });
+    const { reply, events } = await punish("tempban", { options: { duration: "7d" }, dmFails: true });
     assert.deepEqual(events, ["ban"]);
     assert.ok(reply.includes("I couldn't DM them"));
   });
 
   it("takes the ban DM back when the ban fails", async () => {
-    const { events } = await punish("ban", { options: { duration: "7d" }, banFails: true });
+    const { events } = await punish("tempban", { options: { duration: "7d" }, banFails: true });
     assert.deepEqual(events, ["dm", "dm deleted"]);
+  });
+});
+
+describe("Lemonade Moderator /ban and /tempban", () => {
+  it("only deletes messages (the past 7 days) when delete_messages is Yes", async () => {
+    for (const [command, options] of [["ban", {}], ["tempban", { duration: "7d" }]]) {
+      const yes = await punish(command, { options: { ...options, delete_messages: "yes" } });
+      assert.equal(yes.banOptions.deleteMessageSeconds, 604_800);
+      assert.ok(yes.reply.includes("past 7 days were deleted"));
+      for (const delete_messages of ["no", undefined]) {
+        const no = await punish(command, { options: { ...options, delete_messages } });
+        assert.equal(no.banOptions.deleteMessageSeconds, 0);
+        assert.ok(!no.reply.includes("were deleted"));
+      }
+    }
+  });
+
+  it("offers Yes and No, optionally, after the required options", () => {
+    for (const name of ["ban", "tempban"]) {
+      const { options } = MODERATION_COMMANDS.find((c) => c.name === name);
+      const last = options.at(-1);
+      assert.equal(last.name, "delete_messages");
+      assert.equal(Boolean(last.required), false);
+      assert.deepEqual(last.choices.map((c) => c.name), ["Yes", "No"]);
+      assert.equal(options.some((o) => o.name === "duration"), name === "tempban");
+    }
+  });
+
+  it("sends /tempban users to /ban for a permanent ban", async () => {
+    const { reply, events } = await punish("tempban", { options: { duration: "permanent" } });
+    assert.deepEqual(events, []);
+    assert.ok(reply.includes("use /ban"));
   });
 });
 
@@ -246,11 +280,11 @@ describe("Lemonade Moderator testing on yourself (temporary)", () => {
   it("allows a warn, timeout or temporary ban", async () => {
     assert.deepEqual((await punish("warn", { targetId: self })).events, ["dm"]);
     assert.deepEqual((await punish("timeout", { targetId: self, options: { duration: "1m" } })).events, ["timeout", "dm"]);
-    assert.deepEqual((await punish("ban", { targetId: self, options: { duration: "1m" } })).events, ["dm", "ban"]);
+    assert.deepEqual((await punish("tempban", { targetId: self, options: { duration: "1m" } })).events, ["dm", "ban"]);
   });
 
   it("refuses a permanent ban", async () => {
-    const { reply, events } = await punish("ban", { targetId: self, options: { duration: "permanent" } });
+    const { reply, events } = await punish("ban", { targetId: self });
     assert.deepEqual(events, []);
     assert.ok(reply.includes("You can't permanently ban yourself."));
   });

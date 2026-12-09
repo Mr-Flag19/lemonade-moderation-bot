@@ -1,12 +1,13 @@
 /**
  * Lemonade Moderator's moderation in the set server (the posts and commands
  * are in moderation-text.ts):
- *  /timeout, /ban and /warn give a punishment, DM it to the person, save it as
+ *  /timeout, /ban, /tempban and /warn give a punishment, DM it to the person, save it as
  *  a numbered case and post it in the log channel, with View previous punishments (a private list
  *  of their earlier cases) and Reason change (a form that edits the post; old
  *  reasons are kept on the case).
- *  /ban takes a duration or "permanent": a temporary ban's unban is saved as a
+ *  /ban is permanent and /tempban takes a duration: its unban is saved as a
  *  timer before the ban, and only that ban is lifted (an unban by hand drops it).
+ *  Both can delete their messages from the past 7 days.
  *  /slowmode sets this channel's slowmode. /purge deletes up to 100 recent
  *  messages in this channel (only one person's when a user is given), never
  *  pinned ones or any over 14 days old, which Discord won't bulk delete.
@@ -315,17 +316,25 @@ async function timeoutCommand(interaction) {
   return `Timed out <@${user.id}> for ${length} (case #${number}).${dmWarning(sent)}${warning}`;
 }
 
-async function banCommand(interaction) {
+const banCommand = (interaction) => giveBan(interaction, null);
+
+async function tempbanCommand(interaction) {
+  const duration = parseBanDuration(interaction.options.getString("duration", true));
+  if (typeof duration !== "number") throw new ModerationError("Use a duration like `12h`, `7d` or `4w` (1 minute to 365 days). For a permanent ban, use /ban.");
+  return giveBan(interaction, duration);
+}
+
+/** /ban (`duration` null: permanent) and /tempban. */
+async function giveBan(interaction, duration) {
   const { guild } = interaction;
   const user = interaction.options.getUser("user", true);
   const reason = cleanReason(interaction.options.getString("reason", true));
-  const duration = parseBanDuration(interaction.options.getString("duration", true));
-  if (duration === "invalid") throw new ModerationError("Use a duration like `12h`, `7d` or `4w` (1 minute to 365 days), or `permanent`.");
+  const deleteMessages = interaction.options.getString("delete_messages") === "yes";
   // People who already left can still be banned.
   const member = await fetchMember(guild, user.id);
   assertCanModerate(interaction, user, member);
   // Nobody can lift their own permanent ban, so testing on yourself is temporary bans only.
-  if (duration === null && user.id === interaction.user.id) throw new ModerationError("You can't permanently ban yourself. Use a duration like `1m`.");
+  if (duration === null && user.id === interaction.user.id) throw new ModerationError("You can't permanently ban yourself. Use /tempban with a duration like `1m`.");
   if (member && !member.bannable) throw new ModerationError("I can't ban that member. My role must be above theirs and I need Ban Members.");
 
   const length = duration === null ? "permanent" : formatDuration(duration);
@@ -340,7 +349,7 @@ async function banCommand(interaction) {
     // DMed before the ban: afterwards there may be no server in common to reach them through.
     const dm = await dmPunishment(interaction, user, { type: "ban", length: duration === null ? null : length, endsAt: at, reason, number: caseNumber });
     try {
-      await guild.members.ban(user.id, { reason: auditReason(caseNumber, interaction.user.tag, reason) });
+      await guild.members.ban(user.id, { reason: auditReason(caseNumber, interaction.user.tag, reason), deleteMessageSeconds: deleteMessages ? MODERATION_LIMITS.banDeleteSeconds : 0 });
     } catch (error) {
       // They weren't banned, so the message saying so is taken back.
       await dm?.delete().catch(() => undefined);
@@ -352,7 +361,8 @@ async function banCommand(interaction) {
 
   const warning = await recordPunishment(interaction, { number, type: "ban", user, punishment: `Ban (${length})`, reason });
   const ends = runAt ? ` They'll be unbanned <t:${Math.floor(runAt.getTime() / 1000)}:R>.` : "";
-  return `Banned <@${user.id}>: ${length} (case #${number}).${ends}${dmWarning(sent)}${warning}`;
+  const deleted = deleteMessages ? " Their messages from the past 7 days were deleted." : "";
+  return `Banned <@${user.id}>: ${length} (case #${number}).${ends}${deleted}${dmWarning(sent)}${warning}`;
 }
 
 async function warnCommand(interaction) {
@@ -414,6 +424,7 @@ async function purgeCommand(interaction) {
 const COMMANDS = {
   timeout: timeoutCommand,
   ban: banCommand,
+  tempban: tempbanCommand,
   warn: warnCommand,
   slowmode: slowmodeCommand,
   purge: purgeCommand,

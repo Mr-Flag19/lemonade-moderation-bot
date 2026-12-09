@@ -3,7 +3,7 @@
 A Discord bot for one server. It does two things there:
 
 - **QA applications.** Someone DMs the bot and presses **Apply for QA**. It runs the auto-checks (messages in the whole server, days since they joined) and posts the results in the checks channel, where staff approve or deny. Approved people answer the form questions one at a time in their DMs, then press **Send application**. Staff accept or deny the answers in the form review channel. Accepting gives the QA role, posts a welcome and DMs them. A deny at any step only sends the denial message.
-- **Moderation.** `/timeout`, `/ban` (temporary or permanent), `/warn`, `/slowmode` and `/purge`. Timeouts, bans and warns are DMed to the person (the reason, when it ends, the case number and moderator's username) and get a numbered case posted in the log channel, with **View previous punishments** and **Reason change** buttons. Temporary bans end on their own, even if the bot was offline when they were due.
+- **Moderation.** `/timeout`, `/ban` (permanent), `/tempban`, `/warn`, `/slowmode` and `/purge`. Timeouts, bans and warns are DMed to the person (the reason, when it ends, the case number and moderator's username) and get a numbered case posted in the log channel, with **View previous punishments** and **Reason change** buttons. `/ban` and `/tempban` can also delete the person's messages from the past 7 days (`delete_messages`). Temporary bans end on their own, even if the bot was offline when they were due.
 
 Everything is set up in Discord with `/config`. The bot only works in the server set by `GUILD_ID` (`1324506639289548840` unless you change it), registers its commands there only, and leaves any other server it's added to.
 
@@ -72,7 +72,7 @@ Picking a QA role also needs **Manage Roles**, a role below your own highest rol
 
 **Export** sends the settings as a JSON file; **Import** loads such a file back. `examples/settings-export.json` has the form questions and requirements with no channels or roles, so importing it fills those in and you only pick the channels and roles.
 
-Who can use each moderation command is set by Discord's default permissions (Timeout Members for `/timeout` and `/warn`, Ban Members for `/ban`, Manage Channels for `/slowmode`, Manage Messages for `/purge`, Manage Server for `/config`). You can change that in **Server Settings > Integrations**.
+Who can use each moderation command is set by Discord's default permissions (Timeout Members for `/timeout` and `/warn`, Ban Members for `/ban` and `/tempban`, Manage Channels for `/slowmode`, Manage Messages for `/purge`, Manage Server for `/config`). You can change that in **Server Settings > Integrations**.
 
 ## Data
 
