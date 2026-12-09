@@ -46,8 +46,7 @@ describe("store: saving", () => {
     await store.createApplication({ id: "a1", userId: "500000000000000001", status: "checks", checks: { passed: true, failures: [] }, checksMessageId: "700000000000000001" });
     await store.updateApplicationIf("a1", { status: "checks" }, { status: "form", questions: ["Q?"], answers: null, decidedBy: "600000000000000001", decidedAt: new Date("2026-12-01T00:00:00Z") });
     await store.createCase({ guildId: GUILD, number: 1, type: "warn", userId: "500000000000000001", userTag: "sam", moderatorId: "600000000000000001", punishment: "Warn", reason: "spam" });
-    await store.putTimer("sotw:x:y", { type: "sotw", guildId: GUILD, userId: "500000000000000001", roleId: "400000000000000001", runAt: new Date("2026-12-10T00:00:00Z") });
-    await store.claimPaper({ messageId: "800000000000000001", guildId: GUILD, channelId: "200000000000000001" });
+    await store.putTimer("unban:x:y", { type: "unban", guildId: GUILD, userId: "500000000000000001", caseNumber: 1, runAt: new Date("2026-12-10T00:00:00Z") });
 
     const again = reload(store);
     assert.deepEqual(again.getSettings(), store.getSettings());
@@ -56,9 +55,8 @@ describe("store: saving", () => {
     assert.ok(again.getApplication("a1").updatedAt instanceof Date);
     assert.deepEqual(again.getCase(GUILD, 1), store.getCase(GUILD, 1));
     assert.ok(again.getCase(GUILD, 1).createdAt instanceof Date);
-    assert.deepEqual(again.getTimer("sotw:x:y"), store.getTimer("sotw:x:y"));
-    assert.ok(again.getTimer("sotw:x:y").runAt instanceof Date);
-    assert.ok(again.getPaper("800000000000000001"));
+    assert.deepEqual(again.getTimer("unban:x:y"), store.getTimer("unban:x:y"));
+    assert.ok(again.getTimer("unban:x:y").runAt instanceof Date);
   });
 
   it("keeps every change when many are made at once (saves run one at a time)", async () => {
@@ -117,17 +115,6 @@ describe("store: what the bot relies on", () => {
     await store.createCase({ ...input, guildId: "100000000000000002" });
   });
 
-  it("claims a paper copy once, and frees it for a retry", async () => {
-    const store = fileStore();
-    const paper = { messageId: "800000000000000001", guildId: GUILD, channelId: "200000000000000001" };
-    const results = await Promise.all([store.claimPaper(paper), store.claimPaper(paper), store.claimPaper(paper)]);
-    assert.deepEqual(results.sort(), [false, false, true]);
-    assert.ok(reload(store).getPaper(paper.messageId));
-    await store.freePaper(paper.messageId);
-    assert.equal(reload(store).getPaper(paper.messageId), null);
-    assert.equal(await store.claimPaper(paper), true);
-  });
-
   it("moves an application only from the status it expects", async () => {
     const store = memoryStore();
     await store.createApplication({ id: "a1", userId: "500000000000000001", status: "form_review" });
@@ -164,7 +151,7 @@ describe("store: what the bot relies on", () => {
 
   it("returns due timers soonest first, including ones long overdue", async () => {
     const store = memoryStore();
-    const timer = (runAt) => ({ type: "sotw", guildId: GUILD, userId: "500000000000000001", roleId: "400000000000000001", runAt });
+    const timer = (runAt) => ({ type: "unban", guildId: GUILD, userId: "500000000000000001", caseNumber: 1, runAt });
     await store.putTimer("b", timer(new Date(5000)));
     await store.putTimer("a", timer(new Date(1000)));
     await store.putTimer("c", timer(new Date(9_000_000_000_000)));

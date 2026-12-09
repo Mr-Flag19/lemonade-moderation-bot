@@ -7,12 +7,9 @@
  *  reasons are kept on the case).
  *  /ban takes a duration or "permanent": a temporary ban's unban is saved as a
  *  timer before the ban, and only that ban is lifted (an unban by hand drops it).
- *  /sotw gives the SOTW role and saves a timer that takes it away 6 days 20
- *  hours later (running it again restarts the timer). /slowmode sets this
- *  channel's slowmode. /purge deletes up to 100 recent messages in this
- *  channel (only one person's when a user is given), never pinned ones or any
- *  over 14 days old, which Discord won't bulk delete. /resetnick sets a
- *  member's server nickname to "Nickname Reset" (no case, like /slowmode and /purge).
+ *  /slowmode sets this channel's slowmode. /purge deletes up to 100 recent
+ *  messages in this channel (only one person's when a user is given), never
+ *  pinned ones or any over 14 days old, which Discord won't bulk delete.
  * Timers are in the store and checked every 15 seconds, so anything due
  * while it was offline runs when it starts again.
  */
@@ -23,7 +20,6 @@ import { withKeyedLock } from "./keyed-lock.js";
 import { getStore } from "./store.js";
 import { getLemonadeModSettings } from "./settings.js";
 import { CONFIG_COMMAND } from "./config-text.js";
-import { PAPER_COMMAND } from "./paper.js";
 import {
   MODERATION_COMMANDS,
   MODERATION_COMMAND_NAMES,
@@ -37,9 +33,6 @@ import {
   parseBanDuration,
   parseDuration,
   parseSlowmode,
-  nicknameBlocker,
-  resetNickReply,
-  RESET_NICKNAME,
   pickPurgeMessages,
   purgeReply,
 } from "./moderation-text.js";
@@ -161,12 +154,12 @@ async function recordPunishment(interaction, input) {
 
 // --- Timers ----------------------------------------------------------------
 
-// A timer: { type: "unban" | "sotw", guildId, userId, roleId (sotw), caseNumber (unban), runAt }.
+// A timer: { type: "unban", guildId, userId, caseNumber, runAt }.
 
 const TICK_MS = 15_000;
 const RETRY_MS = 5 * 60_000;
-/** Codes that mean there's nothing left to do (they left, the role or ban is gone). */
-const GONE = new Set([RESTJSONErrorCodes.UnknownGuild, RESTJSONErrorCodes.UnknownMember, RESTJSONErrorCodes.UnknownRole, RESTJSONErrorCodes.UnknownUser, RESTJSONErrorCodes.UnknownBan]);
+/** Codes that mean there's nothing left to do (the server, user or ban is gone). */
+const GONE = new Set([RESTJSONErrorCodes.UnknownGuild, RESTJSONErrorCodes.UnknownUser, RESTJSONErrorCodes.UnknownBan]);
 
 export const timerKey = (type, guildId, userId) => `${type}:${guildId}:${userId}`;
 
@@ -183,24 +176,21 @@ async function putTimer(key, timer) {
   await getStore().putTimer(key, timer);
 }
 
-const restore = (row) => (row ? { type: row.type, guildId: row.guildId, userId: row.userId, roleId: row.roleId, caseNumber: row.caseNumber, runAt: row.runAt } : null);
+const restore = (row) => (row ? { type: row.type, guildId: row.guildId, userId: row.userId, caseNumber: row.caseNumber, runAt: row.runAt } : null);
 
 async function performTimer(client, timer) {
+  // Only unbans are timed. A timer of any other type, saved by an older version, is just dropped.
+  if (timer.type !== "unban" || timer.caseNumber === null) return;
   const guild = await client.guilds.fetch(timer.guildId);
-  if (timer.type === "sotw" && timer.roleId) {
-    await guild.members.removeRole({ user: timer.userId, role: timer.roleId, reason: "SOTW period ended" });
-    logger.info({ userId: timer.userId }, "lemonade moderator: took the SOTW role away");
-  } else if (timer.type === "unban" && timer.caseNumber !== null) {
-    const ban = await nullIf(RESTJSONErrorCodes.UnknownBan, guild.bans.fetch({ user: timer.userId, force: true }));
-    if (!ban) return;
-    // Someone lifted this ban and banned them again by hand: leave theirs alone.
-    if (!ban.reason?.startsWith(banMarker(timer.caseNumber))) {
-      logger.warn({ userId: timer.userId, case: timer.caseNumber }, "lemonade moderator: not unbanning, the ban in place isn't its own");
-      return;
-    }
-    await guild.members.unban(timer.userId, `Temporary ban ended (case #${timer.caseNumber})`);
-    logger.info({ userId: timer.userId, case: timer.caseNumber }, "lemonade moderator: temporary ban ended");
+  const ban = await nullIf(RESTJSONErrorCodes.UnknownBan, guild.bans.fetch({ user: timer.userId, force: true }));
+  if (!ban) return;
+  // Someone lifted this ban and banned them again by hand: leave theirs alone.
+  if (!ban.reason?.startsWith(banMarker(timer.caseNumber))) {
+    logger.warn({ userId: timer.userId, case: timer.caseNumber }, "lemonade moderator: not unbanning, the ban in place isn't its own");
+    return;
   }
+  await guild.members.unban(timer.userId, `Temporary ban ended (case #${timer.caseNumber})`);
+  logger.info({ userId: timer.userId, case: timer.caseNumber }, "lemonade moderator: temporary ban ended");
 }
 
 const retryAfter = new Map();
@@ -260,12 +250,12 @@ export async function handleBanRemove(guildId, userId) {
 
 // --- Commands --------------------------------------------------------------
 
-/** Puts its commands (moderation, /config and the paper command) in the set server, and only there. Never throws. */
+/** Puts its commands (moderation and /config) in the set server, and only there. Never throws. */
 export async function registerModerationCommands(client) {
   const { guildId } = await getLemonadeModSettings();
   const guild = guildId ? client.guilds.cache.get(guildId) : undefined;
   if (!guild) return;
-  await guild.commands.set([...MODERATION_COMMANDS, CONFIG_COMMAND, PAPER_COMMAND]).then(
+  await guild.commands.set([...MODERATION_COMMANDS, CONFIG_COMMAND]).then(
     () => logger.info({ guildId }, "lemonade moderator: moderation commands registered"),
     (error) => logger.warn({ err: error, guildId }, "lemonade moderator: couldn't register its commands"),
   );
@@ -358,33 +348,6 @@ async function slowmodeCommand(interaction) {
   return seconds ? `Slowmode set to ${formatDuration(seconds * 1000)}.` : "Slowmode turned off.";
 }
 
-async function sotwCommand(interaction) {
-  const { guild } = interaction;
-  const { sotwRoleId } = await getLemonadeModSettings();
-  const role = sotwRoleId ? await nullIf(RESTJSONErrorCodes.UnknownRole, guild.roles.fetch(sotwRoleId)) : null;
-  if (!role) throw new ModerationError("No SOTW role is set, or it was deleted. Pick one with /config > Moderation.");
-  if (!role.editable) throw new ModerationError("I can't manage the SOTW role. I need Manage Roles, and my role must be above it.");
-  const user = interaction.options.getUser("user", true);
-  const member = await fetchMember(guild, user.id);
-  if (!member) throw new ModerationError("That user isn't in this server.");
-
-  const key = timerKey("sotw", guild.id, member.id);
-  const runAt = new Date(Date.now() + MODERATION_LIMITS.sotwDuration);
-  await withTimerLock(key, async () => {
-    const previous = await getTimer(key);
-    // The removal is saved first, so the role is never given without one.
-    await putTimer(key, { type: "sotw", guildId: guild.id, userId: member.id, roleId: role.id, runAt });
-    try {
-      await member.roles.add(role, `SOTW given by ${interaction.user.tag}`);
-    } catch (error) {
-      await putTimer(key, restore(previous)).catch((restoreError) => logger.warn({ err: restoreError }, "lemonade moderator: couldn't put a timer back"));
-      throw error;
-    }
-  });
-  const at = Math.floor(runAt.getTime() / 1000);
-  return `Gave <@&${role.id}> to <@${member.id}> for ${formatDuration(MODERATION_LIMITS.sotwDuration)}. It's taken away <t:${at}:F> (<t:${at}:R>).`;
-}
-
 async function purgeCommand(interaction) {
   const amount = interaction.options.getInteger("amount", true);
   if (!Number.isInteger(amount) || amount < 1 || amount > MODERATION_LIMITS.maxPurge) throw new ModerationError(`Pick an amount from 1 to ${MODERATION_LIMITS.maxPurge}.`);
@@ -418,35 +381,12 @@ async function purgeCommand(interaction) {
   return purgeReply({ deleted, amount, userId: user?.id ?? null, reachedOld });
 }
 
-async function resetNickCommand(interaction) {
-  const user = interaction.options.getUser("user", true);
-  const member = await fetchMember(interaction.guild, user.id);
-  if (!member) throw new ModerationError("That user isn't in this server.");
-  const problem = nicknameBlocker({
-    targetId: member.id,
-    moderatorId: interaction.user.id,
-    botId: interaction.client.user.id,
-    ownerId: interaction.guild.ownerId,
-    targetTop: member.roles.highest.position,
-    moderatorTop: interaction.member.roles.highest.position,
-  });
-  if (problem) throw new ModerationError(problem);
-  // discord.js's manageable is always false for itself, though it can change its own nickname (Change Nickname).
-  if (member.id !== interaction.client.user.id && !member.manageable) throw new ModerationError("I can't change that member's nickname. My role must be above theirs and I need Manage Nicknames.");
-  const oldNickname = member.nickname;
-  await member.setNickname(RESET_NICKNAME, `Nickname reset by ${interaction.user.tag}`);
-  logger.info({ moderatorId: interaction.user.id, userId: member.id }, "lemonade moderator: reset a nickname");
-  return resetNickReply(user.id, oldNickname);
-}
-
 const COMMANDS = {
   timeout: timeoutCommand,
   ban: banCommand,
   warn: warnCommand,
   slowmode: slowmodeCommand,
-  sotw: sotwCommand,
   purge: purgeCommand,
-  resetnick: resetNickCommand,
 };
 
 // --- Case buttons and the Reason change form ---------------------------------

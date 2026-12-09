@@ -1,10 +1,9 @@
 # Lemonade Moderator
 
-A Discord bot for one server. It does three things there:
+A Discord bot for one server. It does two things there:
 
 - **QA applications.** Someone DMs the bot and presses **Apply for QA**. It runs the auto-checks (messages in the whole server, days since they joined) and posts the results in the checks channel, where staff approve or deny. Approved people answer the form questions one at a time in their DMs, then press **Send application**. Staff accept or deny the answers in the form review channel. Accepting gives the QA role, posts a welcome and DMs them. A deny at any step only sends the denial message.
-- **Moderation.** `/timeout`, `/ban` (temporary or permanent), `/warn`, `/slowmode`, `/sotw` (gives the SOTW role for 6 days 20 hours), `/purge` and `/resetnick`. Timeouts, bans and warns get a numbered case posted in the log channel, with **View previous punishments** and **Reason change** buttons. Temporary bans and the SOTW role end on their own, even if the bot was offline when they were due.
-- **Paper.** Someone with a paper role right-clicks a message (or long-presses it in the mobile app), picks **Apps > Send user feedback**, and the bot copies the message to the paper channel once, with its attachments and a link back.
+- **Moderation.** `/timeout`, `/ban` (temporary or permanent), `/warn`, `/slowmode` and `/purge`. Timeouts, bans and warns get a numbered case posted in the log channel, with **View previous punishments** and **Reason change** buttons. Temporary bans end on their own, even if the bot was offline when they were due.
 
 Everything is set up in Discord with `/config`. The bot only works in the server set by `GUILD_ID` (`1324506639289548840` unless you change it), registers its commands there only, and leaves any other server it's added to.
 
@@ -30,7 +29,7 @@ Everything is set up in Discord with `/config`. The bot only works in the server
 
    `permissions=8` is Administrator. The link only offers the set server. If you use another `GUILD_ID`, change `guild_id` in the link to match.
 
-In **Server Settings > Roles**, drag the bot's role above the QA role and the SOTW role, and above anyone it should be able to time out, ban or rename. Discord only lets a bot manage roles and members below its own highest role.
+In **Server Settings > Roles**, drag the bot's role above the QA role, and above anyone it should be able to time out or ban. Discord only lets a bot manage roles and members below its own highest role.
 
 ## 2. Install and start
 
@@ -67,29 +66,17 @@ A new install starts with no channels or roles picked, so applications stay clos
 - **Requirements**: messages and days needed, and days before someone denied can apply again.
 - **Form questions**: one per line, up to 10.
 - **Messages**: the DM intro, denial, acceptance and welcome texts (`{user}` mentions them in the welcome). Empty means the default.
-- **Moderation**: the log channel for cases and the SOTW role.
-- **Paper**: the paper channel and the paper roles (see below).
+- **Moderation**: the log channel for cases.
 
-Picking a QA or SOTW role also needs **Manage Roles**, a role below your own highest role, and a role without moderator permissions (it's handed out to members).
+Picking a QA role also needs **Manage Roles**, a role below your own highest role, and a role without moderator permissions (it's handed out to members).
 
 **Export** sends the settings as a JSON file; **Import** loads such a file back. `examples/settings-export.json` has the form questions and requirements with no channels or roles, so importing it fills those in and you only pick the channels and roles.
 
-Who can use each moderation command is set by Discord's default permissions (Timeout Members for `/timeout` and `/warn`, Ban Members for `/ban`, Manage Channels for `/slowmode`, Manage Roles for `/sotw`, Manage Messages for `/purge`, Manage Nicknames for `/resetnick`, Manage Server for `/config`). You can change that in **Server Settings > Integrations**.
-
-## Paper
-
-Pick the paper channel and the paper roles under **/config > Paper**. Then anyone with one of those roles can right-click a message in the server, choose **Apps > Send user feedback**, and the bot posts a copy in the paper channel: who wrote it (at the top), its text, its attachments (re-uploaded, so they survive the original being deleted), who sent it to paper (in the footer) and a **Go to message** button.
-
-- The command shows in everyone's Apps menu, but it only works for the paper roles, and the bot checks that itself (Manage Server doesn't count). Everyone else is told privately that they need a paper role.
-- Each message is copied once. Using it again says it was already sent. If posting fails, it can be tried again.
-- It does nothing until a paper channel and at least one paper role are set, and it won't copy a message that is already in the paper channel.
-- The reply is private to whoever used it.
-- The bot needs View Channel, Send Messages, Embed Links and Attach Files in the paper channel. It copies from any channel the person can use the command in, so keep the paper channel at least as private as the channels people copy from.
-- The command is registered in the server when the bot starts, with the other commands; it can take a moment to appear.
+Who can use each moderation command is set by Discord's default permissions (Timeout Members for `/timeout` and `/warn`, Ban Members for `/ban`, Manage Channels for `/slowmode`, Manage Messages for `/purge`, Manage Server for `/config`). You can change that in **Server Settings > Integrations**.
 
 ## Data
 
-Everything the bot remembers is in one JSON file (`data/store.json`, or `DATA_FILE`): the settings, applications, cases and their numbers, temporary ban and SOTW timers, and which messages were already copied to paper. It's written to a temporary file and renamed into place, so it's never left half written. Back it up by copying it. Stop the bot before editing it by hand, or your edit is overwritten on the next save. If the file isn't valid JSON, the bot refuses to start and leaves it as it is.
+Everything the bot remembers is in one JSON file (`data/store.json`, or `DATA_FILE`): the settings, applications, cases and their numbers, and temporary ban timers. It's written to a temporary file and renamed into place, so it's never left half written. Back it up by copying it. Stop the bot before editing it by hand, or your edit is overwritten on the next save. If the file isn't valid JSON, the bot refuses to start and leaves it as it is.
 
 ## Commands for development
 
@@ -105,6 +92,5 @@ npm run check    # node --check on every .js file
 - `src/flow.js`, `src/checks.js`, `src/messages.js`: the application flow
 - `src/config.js`, `src/config-text.js`, `src/settings.js`, `src/schema.js`: `/config` and the settings
 - `src/moderation.js`, `src/moderation-text.js`: the moderation commands, cases and timers
-- `src/paper.js`, `src/reuploads.js`: the paper command
 - `src/store.js`: the JSON data file
 - `src/env.js`, `src/logger.js`, `src/keyed-lock.js`, `src/dm-stale-buttons.js`, `src/constants.js`: helpers

@@ -37,10 +37,4 @@ export const lemonadeModSettingsSchema = z.object({
   acceptMessage: text,
   welcomeMessage: text,
   logChannelId: id,
-  sotwRoleId: id,
-  paperChannelId: id,
-  paperRoleIds: z
-    .array(snowflakeSchema)
-    .max(LEMONADE_MOD_LIMITS.paperRoles, `Up to ${LEMONADE_MOD_LIMITS.paperRoles} paper roles.`)
-    .transform((ids) => [...new Set(ids)]),
 });

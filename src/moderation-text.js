@@ -7,7 +7,7 @@
  *   lmod:case-reason-submit:<case>    That form
  * The case number is in the button, so old posts keep working after a restart.
  */
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, PermissionFlagsBits, SlashCommandBuilder, escapeMarkdown } from "discord.js";
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
 import { LEMONADE_MOD_LIMITS } from "./constants.js";
 
 const SECOND = 1000;
@@ -22,7 +22,6 @@ export const MODERATION_LIMITS = {
   maxTempBan: 365 * DAY,
   /** Discord's maximum. */
   maxSlowmodeSeconds: 6 * 60 * 60,
-  sotwDuration: 6 * DAY + 20 * HOUR,
   /** Discord's bulk delete takes at most 100 messages... */
   maxPurge: 100,
   /** ...and none older than 14 days. */
@@ -116,21 +115,11 @@ export const MODERATION_COMMANDS = [
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageChannels)
     .addStringOption((o) => o.setName("time").setDescription('e.g. 5s, 2m, 1h (max 6h), or "off"').setRequired(true).setMaxLength(50)),
   new SlashCommandBuilder()
-    .setName("sotw")
-    .setDescription("Give a member the SOTW role for 6 days and 20 hours")
-    .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles)
-    .addUserOption((o) => o.setName("user").setDescription("Who gets the SOTW role").setRequired(true)),
-  new SlashCommandBuilder()
     .setName("purge")
     .setDescription("Delete recent messages in this channel (pinned ones are kept)")
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageMessages)
     .addIntegerOption((o) => o.setName("amount").setDescription("How many messages to delete (1 to 100)").setRequired(true).setMinValue(1).setMaxValue(MODERATION_LIMITS.maxPurge))
     .addUserOption((o) => o.setName("user").setDescription("Only delete this person's messages")),
-  new SlashCommandBuilder()
-    .setName("resetnick")
-    .setDescription('Change a member\'s server nickname to "Nickname Reset"')
-    .setDefaultMemberPermissions(PermissionFlagsBits.ManageNicknames)
-    .addUserOption((o) => o.setName("user").setDescription("Whose nickname to reset").setRequired(true)),
 ].map((command) => command.toJSON());
 
 export const MODERATION_COMMAND_NAMES = new Set(MODERATION_COMMANDS.map((c) => c.name));
@@ -160,23 +149,6 @@ export function purgeReply(input) {
   if (input.reachedOld) return `${done} Older messages can't be deleted this way: Discord only bulk deletes messages from the last 14 days.`;
   if (input.userId) return `${done} That's all of theirs in the last ${MODERATION_LIMITS.purgeScan} messages (pinned ones are kept).`;
   return `${done} There weren't more (pinned ones are kept).`;
-}
-
-/** Why the moderator can't reset this member's nickname, or null. Discord's own rule: only members below you, never the owner's. */
-export function nicknameBlocker(input) {
-  if (input.targetId === input.ownerId && input.moderatorId !== input.ownerId) return "Discord doesn't let anyone change the server owner's nickname.";
-  if (input.targetId === input.moderatorId || input.targetId === input.botId || input.moderatorId === input.ownerId) return null;
-  if (input.moderatorTop <= input.targetTop) return "You can't reset the nickname of someone whose top role is equal to or higher than yours.";
-  return null;
-}
-
-/** The nickname /resetnick always gives, whatever the member had before. */
-export const RESET_NICKNAME = "Nickname Reset";
-
-/** /resetnick's reply: whose nickname it changed and what it was (null when they had none). */
-export function resetNickReply(userId, oldNickname) {
-  if (!oldNickname) return `Changed <@${userId}>'s nickname to "${RESET_NICKNAME}".`;
-  return `Changed <@${userId}>'s nickname to "${RESET_NICKNAME}" (was "${escapeMarkdown(oldNickname)}").`;
 }
 
 const COLORS = { warn: 0xfacc15, timeout: 0xf97316, ban: 0xdc2626 };

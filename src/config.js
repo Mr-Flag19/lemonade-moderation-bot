@@ -5,7 +5,7 @@
  * every setting, an Edit form per section, Open/Close applications, Export
  * (the settings as a JSON file) and Import (that file back, all at once).
  * Every change is checked against the settings schema and the server, and saved at once (a
- * newly picked QA or SOTW role also needs Manage Roles, a role below theirs
+ * newly picked QA role also needs Manage Roles, a role below theirs
  * and no moderator permissions: handedOutRoleBlocker).
  * The builders are in config-text.js.
  */
@@ -41,13 +41,8 @@ async function update(guild, member, change) {
     // The ids saved for another server (GUILD_ID changed since) are all checked again.
     const problem = checkSettingsIds(next, { ...current, guildId: savedSettingsGuildId() }, settingsIdsOf(guild));
     if (problem) throw new ConfigError(`Nothing was saved: ${problem}`);
-    const picked = [
-      ["roleId", "QA role"],
-      ["sotwRoleId", "SOTW role"],
-    ].flatMap(([key, label]) => {
-      const role = next[key] && next[key] !== current[key] ? guild.roles.cache.get(next[key]) : undefined;
-      return role ? [{ label, position: role.position, permissions: role.permissions.bitfield }] : [];
-    });
+    const role = next.roleId && next.roleId !== current.roleId ? guild.roles.cache.get(next.roleId) : undefined;
+    const picked = role ? [{ label: "QA role", position: role.position, permissions: role.permissions.bitfield }] : [];
     const blocker = handedOutRoleBlocker(picked, { owner: guild.ownerId === member.id, manageRoles: member.permissions.has(PermissionFlagsBits.ManageRoles), highestPosition: member.roles.highest.position });
     if (blocker) throw new ConfigError(`Nothing was saved: ${blocker}`);
     await saveLemonadeModSettings(next);

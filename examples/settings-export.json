@@ -25,9 +25,6 @@
     "denyMessage": null,
     "acceptMessage": null,
     "welcomeMessage": null,
-    "logChannelId": null,
-    "sotwRoleId": null,
-    "paperChannelId": null,
-    "paperRoleIds": []
+    "logChannelId": null
   }
 }
