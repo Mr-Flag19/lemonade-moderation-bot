@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { DiscordAPIError, PermissionFlagsBits, RESTJSONErrorCodes } from "discord.js";
 import { GUILD, memoryStore } from "./helpers.js";
 import { parseDuration, formatDuration, parseSlowmode, parseBanDuration, caseLogPost, caseHistoryPost, casePermission, MODERATION_COMMANDS, auditReason, banMarker, pickPurgeMessages, purgeReply } from "../src/moderation-text.js";
-import { moderationBlocker, describeModerationError, ModerationError, runDueTimers, handleBanRemove, reserveCaseNumber, timerKey } from "../src/moderation.js";
+import { moderationBlocker, describeModerationError, ModerationError, handleModerationInteraction, runDueTimers, handleBanRemove, reserveCaseNumber, timerKey } from "../src/moderation.js";
 
 const USER = "500000000000000001";
 
@@ -65,12 +65,15 @@ describe("Lemonade Moderator who can be punished", () => {
 });
 
 describe("Lemonade Moderator case posts", () => {
-  const record = { number: 7, type: "ban", userId: USER, userTag: "sam", moderatorId: "600000000000000001", punishment: "Ban (7d)", reason: "spam <@&1>", edited: false, createdAt: new Date("2026-11-27T12:00:00Z") };
+  const record = { number: 7, type: "ban", userId: USER, userTag: "sam", moderatorId: "600000000000000001", moderatorName: "alex_mod", punishment: "Ban (7d)", reason: "spam <@&1>", edited: false, createdAt: new Date("2026-11-27T12:00:00Z") };
 
   it("shows the user, punishment and reason, with buttons that keep the case number, and never pings", () => {
     const json = JSON.stringify(caseLogPost(record));
     assert.ok(json.includes("**Punishment:** Ban (7d)"));
-    assert.ok(json.includes("**Moderator:**"));
+    assert.ok(!json.includes("**Moderator:**"));
+    const embed = caseLogPost(record).embeds[0].toJSON();
+    assert.equal(embed.footer.text, "Case #7 · alex_mod");
+    assert.equal(embed.timestamp, undefined);
     assert.ok(json.includes("lmod:case-history:7"));
     assert.ok(json.includes("lmod:case-reason:7"));
     assert.deepEqual(caseLogPost(record).allowedMentions, { parse: [] });
@@ -100,6 +103,40 @@ describe("Lemonade Moderator case posts", () => {
   it("marks its own bans so the timer only lifts those", () => {
     assert.equal(auditReason(3, "mod", "x".repeat(600)).length, 512);
     assert.equal(auditReason(3, "mod", "spam").startsWith(banMarker(3)), true);
+  });
+});
+
+describe("Lemonade Moderator Reason change", () => {
+  async function changeReason(fetchUser) {
+    const store = memoryStore();
+    // Saved before the moderator's username was kept.
+    await store.createCase({ guildId: GUILD, number: 1, type: "warn", userId: USER, userTag: "sam", moderatorId: "600000000000000001", punishment: "Warn", reason: "spam" });
+    const edit = mock.fn(async () => undefined);
+    await handleModerationInteraction({
+      customId: "lmod:case-reason-submit:1",
+      guildId: GUILD,
+      user: { id: "600000000000000002", username: "other_mod" },
+      client: { users: { fetch: fetchUser } },
+      memberPermissions: { has: () => true },
+      fields: { getTextInputValue: () => "flooding" },
+      message: { edit },
+      isChatInputCommand: () => false,
+      isButton: () => false,
+      isModalSubmit: () => true,
+      isFromMessage: () => true,
+      inCachedGuild: () => true,
+      deferReply: async () => undefined,
+      editReply: async () => undefined,
+    });
+    return edit.mock.calls[0].arguments[0].embeds[0].toJSON().footer.text;
+  }
+
+  it("keeps the moderator who punished in the footer of an older case, not whoever edits it", async () => {
+    assert.equal(await changeReason(async (id) => ({ id, username: "alex_mod" })), "Case #1 · alex_mod");
+  });
+
+  it("shows their ID when their username can't be looked up", async () => {
+    assert.equal(await changeReason(async () => Promise.reject(new Error("unknown user"))), "Case #1 · 600000000000000001");
   });
 });
 

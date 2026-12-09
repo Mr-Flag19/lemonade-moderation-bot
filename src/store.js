@@ -226,7 +226,7 @@ export function createStore(file) {
     /** Saves a new case. Throws when that server already has a case with that number. */
     async createCase(input) {
       if (Object.values(data.cases).some((row) => row.guildId === input.guildId && row.number === input.number)) throw new Error(`case #${input.number} already exists in ${input.guildId}`);
-      const row = { id: randomUUID(), guildId: input.guildId, number: input.number, type: input.type, userId: input.userId, userTag: input.userTag, moderatorId: input.moderatorId, punishment: input.punishment, reason: input.reason, reasonHistory: input.reasonHistory ?? [], logChannelId: null, logMessageId: null, createdAt: new Date() };
+      const row = { id: randomUUID(), guildId: input.guildId, number: input.number, type: input.type, userId: input.userId, userTag: input.userTag, moderatorId: input.moderatorId, moderatorName: input.moderatorName ?? null, punishment: input.punishment, reason: input.reason, reasonHistory: input.reasonHistory ?? [], logChannelId: null, logMessageId: null, createdAt: new Date() };
       await insert("cases", row.id, row);
       return copy(row);
     },

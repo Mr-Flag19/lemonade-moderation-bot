@@ -32,7 +32,7 @@ export const MODERATION_LIMITS = {
 
 export const HISTORY_PAGE_SIZE = 5;
 
-/** A case as the posts need it: { number, type, userId, userTag, moderatorId, punishment, reason, edited, createdAt (Date) }. */
+/** A case as the posts need it: { number, type, userId, userTag, moderatorId, moderatorName (username), punishment, reason, edited, createdAt (Date) }. */
 
 const UNITS = { w: 7 * DAY, d: DAY, h: HOUR, m: MINUTE, s: SECOND };
 const PART = /(\d+)\s*(weeks?|w|days?|d|hours?|hrs?|h|minutes?|mins?|m|seconds?|secs?|s)(?![a-z])/g;
@@ -163,9 +163,8 @@ export function casePermission(type) {
 export function caseLogPost(record) {
   const embed = new EmbedBuilder()
     .setColor(COLORS[record.type])
-    .setDescription([`**User:** <@${record.userId}> (${record.userTag}, ${record.userId})`, `**Moderator:** <@${record.moderatorId}>`, `**Punishment:** ${record.punishment}`, `**Reason:** ${record.reason}`].join("\n"))
-    .setFooter({ text: `Case #${record.number}` })
-    .setTimestamp(record.createdAt);
+    .setDescription([`**User:** <@${record.userId}> (${record.userTag}, ${record.userId})`, `**Punishment:** ${record.punishment}`, `**Reason:** ${record.reason}`].join("\n"))
+    .setFooter({ text: `Case #${record.number} · ${record.moderatorName}` });
   const row = new ActionRowBuilder().addComponents(
     new ButtonBuilder().setCustomId(`lmod:case-history:${record.number}`).setLabel("View previous punishments").setStyle(ButtonStyle.Secondary),
     new ButtonBuilder().setCustomId(`lmod:case-reason:${record.number}`).setLabel("Reason change").setStyle(ButtonStyle.Primary),
