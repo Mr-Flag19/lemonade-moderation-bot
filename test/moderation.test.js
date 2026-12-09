@@ -2,7 +2,7 @@ import { beforeEach, describe, it, mock } from "node:test";
 import assert from "node:assert/strict";
 import { DiscordAPIError, PermissionFlagsBits, RESTJSONErrorCodes } from "discord.js";
 import { GUILD, memoryStore } from "./helpers.js";
-import { parseDuration, formatDuration, parseSlowmode, parseBanDuration, caseLogPost, caseHistoryPost, casePermission, MODERATION_COMMANDS, auditReason, banMarker, pickPurgeMessages, purgeReply } from "../src/moderation-text.js";
+import { parseDuration, formatDuration, parseSlowmode, parseBanDuration, caseLogPost, caseHistoryPost, casePermission, MODERATION_COMMANDS, auditReason, banMarker, pickPurgeMessages, punishmentDm, purgeReply } from "../src/moderation-text.js";
 import { moderationBlocker, describeModerationError, ModerationError, handleModerationInteraction, runDueTimers, handleBanRemove, reserveCaseNumber, timerKey } from "../src/moderation.js";
 
 const USER = "500000000000000001";
@@ -137,6 +137,91 @@ describe("Lemonade Moderator Reason change", () => {
 
   it("shows their ID when their username can't be looked up", async () => {
     assert.equal(await changeReason(async () => Promise.reject(new Error("unknown user"))), "Case #1 · 600000000000000001");
+  });
+});
+
+/** Runs /warn, /timeout or /ban with fakes: the reply, and what happened in what order. */
+async function punish(commandName, { options = {}, targetId = USER, dmFails = false, banFails = false } = {}) {
+  memoryStore();
+  const events = [];
+  let dm;
+  let reply;
+  const user = {
+    id: targetId,
+    tag: "sam",
+    bot: false,
+    send: async (payload) => {
+      if (dmFails) throw new Error("Cannot send messages to this user");
+      dm = payload.embeds[0].toJSON();
+      events.push("dm");
+      return { delete: async () => void events.push("dm deleted") };
+    },
+  };
+  const member = { id: targetId, moderatable: true, bannable: true, roles: { highest: { position: 5 } }, timeout: async () => void events.push("timeout") };
+  const guild = {
+    id: GUILD,
+    ownerId: "900000000000000001",
+    bans: {
+      fetch: async () => {
+        throw apiError(RESTJSONErrorCodes.UnknownBan, "Unknown Ban", 404, "GET");
+      },
+    },
+    members: {
+      fetch: async () => member,
+      ban: async () => {
+        if (banFails) throw new Error("no");
+        events.push("ban");
+      },
+    },
+  };
+  const values = { reason: "spam", ...options };
+  await handleModerationInteraction({
+    commandName,
+    guildId: GUILD,
+    guild,
+    user: { id: "600000000000000001", username: "alex_mod", tag: "alex_mod" },
+    member: { id: "600000000000000001", roles: { highest: { position: 10 } } },
+    client: { user: { id: "900000000000000009" } },
+    options: { getUser: () => user, getString: (name) => values[name] },
+    isChatInputCommand: () => true,
+    inCachedGuild: () => true,
+    deferReply: async () => undefined,
+    editReply: async (payload) => void (reply = payload.content),
+  });
+  return { reply, dm, events };
+}
+
+describe("Lemonade Moderator punishment DMs", () => {
+  it("shows the punishment, reason, case number and moderator, and nothing else", () => {
+    const embed = punishmentDm({ type: "timeout", length: "2h", reason: "spam", number: 7, moderatorName: "alex_mod" }).embeds[0].toJSON();
+    assert.equal(embed.title, "You've been timed out for 2h");
+    assert.equal(embed.description, "**Reason:** spam");
+    assert.equal(embed.footer.text, "Case #7 · alex_mod");
+    assert.equal(embed.fields, undefined);
+    assert.equal(embed.timestamp, undefined);
+    const title = (input) => punishmentDm({ reason: "x", number: 1, moderatorName: "m", ...input }).embeds[0].toJSON().title;
+    assert.equal(title({ type: "warn" }), "You've been warned");
+    assert.equal(title({ type: "ban", length: "7d" }), "You've been banned for 7d");
+    assert.equal(title({ type: "ban" }), "You've been permanently banned");
+  });
+
+  it("is sent for a warn, a timeout and a ban (before the ban)", async () => {
+    assert.deepEqual((await punish("warn")).events, ["dm"]);
+    assert.deepEqual((await punish("timeout", { options: { duration: "10m" } })).events, ["timeout", "dm"]);
+    const ban = await punish("ban", { options: { duration: "permanent" } });
+    assert.deepEqual(ban.events, ["dm", "ban"]);
+    assert.equal(ban.dm.title, "You've been permanently banned");
+  });
+
+  it("still punishes when the DM can't be sent, and tells the moderator", async () => {
+    const { reply, events } = await punish("ban", { options: { duration: "7d" }, dmFails: true });
+    assert.deepEqual(events, ["ban"]);
+    assert.ok(reply.includes("I couldn't DM them"));
+  });
+
+  it("takes the ban DM back when the ban fails", async () => {
+    const { events } = await punish("ban", { options: { duration: "7d" }, banFails: true });
+    assert.deepEqual(events, ["dm", "dm deleted"]);
   });
 });
 

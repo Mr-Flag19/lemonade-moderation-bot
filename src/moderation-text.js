@@ -172,6 +172,18 @@ export function caseLogPost(record) {
   return { embeds: [embed], components: [row], allowedMentions: NO_PINGS };
 }
 
+const DM_TITLES = { warn: () => "You've been warned", timeout: (length) => `You've been timed out for ${length}`, ban: (length) => (length ? `You've been banned for ${length}` : "You've been permanently banned") };
+
+/** What the punished person is DMed. `length` is "2h" and the like (null: a warn or a permanent ban). */
+export function punishmentDm({ type, length = null, reason, number, moderatorName }) {
+  const embed = new EmbedBuilder()
+    .setColor(COLORS[type])
+    .setTitle(DM_TITLES[type](length))
+    .setDescription(`**Reason:** ${reason}`)
+    .setFooter({ text: `Case #${number} · ${moderatorName}` });
+  return { embeds: [embed], allowedMentions: NO_PINGS };
+}
+
 /** The private list of someone's earlier cases (before `record`), newest first, a page at a time. */
 export function caseHistoryPost(record, previous, requestedPage = 0) {
   const pages = Math.max(1, Math.ceil(previous.length / HISTORY_PAGE_SIZE));
