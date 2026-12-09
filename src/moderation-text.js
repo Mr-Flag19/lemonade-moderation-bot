@@ -172,14 +172,26 @@ export function caseLogPost(record) {
   return { embeds: [embed], components: [row], allowedMentions: NO_PINGS };
 }
 
-const DM_TITLES = { warn: () => "You've been warned", timeout: (length) => `You've been timed out for ${length}`, ban: (length) => (length ? `You've been banned for ${length}` : "You've been permanently banned") };
+const DM_TITLES = {
+  warn: (server) => `You've been warned in ${server}`,
+  timeout: (server, length) => `You've been timed out in ${server} for ${length}`,
+  ban: (server, length) => (length ? `You've been banned from ${server} for ${length}` : `You've been permanently banned from ${server}`),
+};
 
-/** What the punished person is DMed. `length` is "2h" and the like (null: a warn or a permanent ban). */
-export function punishmentDm({ type, length = null, reason, number, moderatorName }) {
+/**
+ * What the punished person is DMed, with their avatar in the corner. `length` is "2h" and the like and
+ * `endsAt` when it's over (both null for a warn or a permanent ban).
+ */
+export function punishmentDm({ type, server, avatarURL, length = null, endsAt = null, reason, number, moderatorName }) {
+  const lines = [`**Reason:** ${reason}`];
+  // What happens next. Discord shows the time as a live countdown in their own time zone.
+  if (type === "warn") lines.push("", "This is on your record. Further rule breaks may lead to a timeout or ban.");
+  else if (endsAt) lines.push("", `**Ends:** <t:${Math.floor(endsAt.getTime() / 1000)}:R>`);
   const embed = new EmbedBuilder()
     .setColor(COLORS[type])
-    .setTitle(DM_TITLES[type](length))
-    .setDescription(`**Reason:** ${reason}`)
+    .setTitle(DM_TITLES[type](server, length).slice(0, 256))
+    .setThumbnail(avatarURL)
+    .setDescription(lines.join("\n"))
     .setFooter({ text: `Case #${number} · ${moderatorName}` });
   return { embeds: [embed], allowedMentions: NO_PINGS };
 }

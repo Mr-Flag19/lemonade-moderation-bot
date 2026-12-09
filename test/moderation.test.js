@@ -151,6 +151,7 @@ async function punish(commandName, { options = {}, targetId = USER, dmFails = fa
     id: targetId,
     tag: "sam",
     bot: false,
+    displayAvatarURL: () => "https://cdn.discordapp.com/avatars/sam.png",
     send: async (payload) => {
       if (dmFails) throw new Error("Cannot send messages to this user");
       dm = payload.embeds[0].toJSON();
@@ -161,6 +162,7 @@ async function punish(commandName, { options = {}, targetId = USER, dmFails = fa
   const member = { id: targetId, moderatable: true, bannable: true, roles: { highest: { position: 5 } }, timeout: async () => void events.push("timeout") };
   const guild = {
     id: GUILD,
+    name: "Lemonade",
     ownerId: "900000000000000001",
     bans: {
       fetch: async () => {
@@ -193,17 +195,26 @@ async function punish(commandName, { options = {}, targetId = USER, dmFails = fa
 }
 
 describe("Lemonade Moderator punishment DMs", () => {
-  it("shows the punishment, reason, case number and moderator, and nothing else", () => {
-    const embed = punishmentDm({ type: "timeout", length: "2h", reason: "spam", number: 7, moderatorName: "alex_mod" }).embeds[0].toJSON();
-    assert.equal(embed.title, "You've been timed out for 2h");
-    assert.equal(embed.description, "**Reason:** spam");
-    assert.equal(embed.footer.text, "Case #7 · alex_mod");
-    assert.equal(embed.fields, undefined);
-    assert.equal(embed.timestamp, undefined);
-    const title = (input) => punishmentDm({ reason: "x", number: 1, moderatorName: "m", ...input }).embeds[0].toJSON().title;
-    assert.equal(title({ type: "warn" }), "You've been warned");
-    assert.equal(title({ type: "ban", length: "7d" }), "You've been banned for 7d");
-    assert.equal(title({ type: "ban" }), "You've been permanently banned");
+  const avatarURL = "https://cdn.discordapp.com/avatars/sam.png";
+  const dmOf = (input) => punishmentDm({ server: "Lemonade", avatarURL, reason: "spam", number: 7, moderatorName: "alex_mod", ...input }).embeds[0].toJSON();
+
+  it("shows the server, their avatar, the reason, case number and moderator", () => {
+    const warn = dmOf({ type: "warn" });
+    assert.equal(warn.title, "You've been warned in Lemonade");
+    assert.equal(warn.thumbnail.url, avatarURL);
+    assert.equal(warn.description, "**Reason:** spam\n\nThis is on your record. Further rule breaks may lead to a timeout or ban.");
+    assert.equal(warn.footer.text, "Case #7 · alex_mod");
+  });
+
+  it("says when a timeout or temporary ban ends", () => {
+    const endsAt = new Date("2026-12-10T00:00:00Z");
+    const timeout = dmOf({ type: "timeout", length: "2h", endsAt });
+    assert.equal(timeout.title, "You've been timed out in Lemonade for 2h");
+    assert.equal(timeout.description, `**Reason:** spam\n\n**Ends:** <t:${endsAt.getTime() / 1000}:R>`);
+    assert.equal(dmOf({ type: "ban", length: "7d", endsAt }).title, "You've been banned from Lemonade for 7d");
+    const permanent = dmOf({ type: "ban" });
+    assert.equal(permanent.title, "You've been permanently banned from Lemonade");
+    assert.equal(permanent.description, "**Reason:** spam");
   });
 
   it("is sent for a warn, a timeout and a ban (before the ban)", async () => {
@@ -211,7 +222,10 @@ describe("Lemonade Moderator punishment DMs", () => {
     assert.deepEqual((await punish("timeout", { options: { duration: "10m" } })).events, ["timeout", "dm"]);
     const ban = await punish("ban", { options: { duration: "permanent" } });
     assert.deepEqual(ban.events, ["dm", "ban"]);
-    assert.equal(ban.dm.title, "You've been permanently banned");
+    assert.equal(ban.dm.title, "You've been permanently banned from Lemonade");
+    const temporary = await punish("ban", { options: { duration: "7d" } });
+    assert.match(temporary.dm.description, /\*\*Ends:\*\* <t:\d+:R>/);
+    assert.equal(temporary.dm.thumbnail.url, "https://cdn.discordapp.com/avatars/sam.png");
   });
 
   it("still punishes when the DM can't be sent, and tells the moderator", async () => {

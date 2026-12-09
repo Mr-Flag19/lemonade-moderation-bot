@@ -165,7 +165,7 @@ async function recordPunishment(interaction, input) {
 /** DMs someone their punishment. Null when it can't (DMs closed, blocked the bot, no server in common). Never throws. */
 async function dmPunishment(interaction, user, punishment) {
   try {
-    return await user.send(punishmentDm({ ...punishment, moderatorName: interaction.user.username }));
+    return await user.send(punishmentDm({ ...punishment, server: interaction.guild.name, avatarURL: user.displayAvatarURL({ size: 256 }), moderatorName: interaction.user.username }));
   } catch (error) {
     logger.info({ err: error, userId: user.id, case: punishment.number }, "lemonade moderator: couldn't DM a punishment");
     return null;
@@ -310,7 +310,7 @@ async function timeoutCommand(interaction) {
   const number = await reserveCaseNumber(interaction.guildId);
   await member.timeout(duration, auditReason(number, interaction.user.tag, reason));
   const length = formatDuration(duration);
-  const sent = await dmPunishment(interaction, user, { type: "timeout", length, reason, number });
+  const sent = await dmPunishment(interaction, user, { type: "timeout", length, endsAt: new Date(Date.now() + duration), reason, number });
   const warning = await recordPunishment(interaction, { number, type: "timeout", user, punishment: `Timeout (${length})`, reason });
   return `Timed out <@${user.id}> for ${length} (case #${number}).${dmWarning(sent)}${warning}`;
 }
@@ -338,7 +338,7 @@ async function banCommand(interaction) {
     // The unban is saved first, so a temporary ban is never given without one.
     await putTimer(key, at ? { type: "unban", guildId: guild.id, userId: user.id, caseNumber, runAt: at } : null);
     // DMed before the ban: afterwards there may be no server in common to reach them through.
-    const dm = await dmPunishment(interaction, user, { type: "ban", length: duration === null ? null : length, reason, number: caseNumber });
+    const dm = await dmPunishment(interaction, user, { type: "ban", length: duration === null ? null : length, endsAt: at, reason, number: caseNumber });
     try {
       await guild.members.ban(user.id, { reason: auditReason(caseNumber, interaction.user.tag, reason) });
     } catch (error) {
