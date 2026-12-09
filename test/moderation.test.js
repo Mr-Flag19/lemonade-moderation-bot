@@ -2,7 +2,7 @@ import { beforeEach, describe, it, mock } from "node:test";
 import assert from "node:assert/strict";
 import { DiscordAPIError, PermissionFlagsBits, RESTJSONErrorCodes } from "discord.js";
 import { GUILD, memoryStore } from "./helpers.js";
-import { parseDuration, formatDuration, parseSlowmode, parseBanDuration, caseLogPost, caseHistoryPost, casePermission, MODERATION_COMMANDS, auditReason, banMarker, pickPurgeMessages, purgeReply, nicknameBlocker, resetNickReply } from "../src/moderation-text.js";
+import { parseDuration, formatDuration, parseSlowmode, parseBanDuration, caseLogPost, caseHistoryPost, casePermission, MODERATION_COMMANDS, auditReason, banMarker, pickPurgeMessages, purgeReply } from "../src/moderation-text.js";
 import { moderationBlocker, describeModerationError, ModerationError, runDueTimers, handleBanRemove, reserveCaseNumber, timerKey } from "../src/moderation.js";
 
 const USER = "500000000000000001";
@@ -92,8 +92,8 @@ describe("Lemonade Moderator case posts", () => {
     assert.equal(casePermission("warn"), PermissionFlagsBits.ModerateMembers);
   });
 
-  it("registers its seven commands, each needing a moderation permission by default", () => {
-    assert.deepEqual(MODERATION_COMMANDS.map((c) => c.name).sort(), ["ban", "purge", "resetnick", "slowmode", "sotw", "timeout", "warn"]);
+  it("registers its five commands, each needing a moderation permission by default", () => {
+    assert.deepEqual(MODERATION_COMMANDS.map((c) => c.name).sort(), ["ban", "purge", "slowmode", "timeout", "warn"]);
     for (const c of MODERATION_COMMANDS) assert.ok(c.default_member_permissions, c.name);
   });
 
@@ -132,39 +132,17 @@ describe("Lemonade Moderator /purge", () => {
   });
 });
 
-describe("Lemonade Moderator /resetnick", () => {
-  const base = { targetId: "t", moderatorId: "m", botId: "b", ownerId: "o", targetTop: 3, moderatorTop: 5 };
-
-  it("lets moderators reset members below them, themselves and the bot", () => {
-    assert.equal(nicknameBlocker(base), null);
-    assert.equal(nicknameBlocker({ ...base, targetId: "m", targetTop: 5 }), null);
-    assert.equal(nicknameBlocker({ ...base, targetId: "b", targetTop: 9 }), null);
-    assert.equal(nicknameBlocker({ ...base, moderatorId: "o", moderatorTop: 0, targetTop: 9 }), null);
-  });
-
-  it("refuses members at or above them, and the server owner's", () => {
-    assert.ok(nicknameBlocker({ ...base, targetTop: 5 }).includes("equal to or higher"));
-    assert.ok(nicknameBlocker({ ...base, targetId: "o", targetTop: 0 }).includes("server owner"));
-  });
-
-  it("says what it changed the nickname to", () => {
-    assert.equal(resetNickReply(USER, "**bold**"), `Changed <@${USER}>'s nickname to "Nickname Reset" (was "\\*\\*bold\\*\\*").`);
-    assert.equal(resetNickReply(USER, null), `Changed <@${USER}>'s nickname to "Nickname Reset".`);
-  });
-});
-
 describe("Lemonade Moderator timers", () => {
   let store;
   beforeEach(() => {
     store = memoryStore();
   });
 
-  const due = (over = {}) => ({ type: "unban", guildId: GUILD, userId: USER, roleId: null, caseNumber: 4, runAt: new Date(1000), ...over });
+  const due = (over = {}) => ({ type: "unban", guildId: GUILD, userId: USER, caseNumber: 4, runAt: new Date(1000), ...over });
   const timerCount = () => store.dueTimers(new Date(8.64e15)).length;
 
   function fakeClient(ban, extra = {}) {
-    const unban = mock.fn(async () => undefined);
-    const removeRole = mock.fn(extra.removeRole ?? (async () => undefined));
+    const unban = mock.fn(extra.unban ?? (async () => undefined));
     const guild = {
       bans: {
         fetch: async () => {
@@ -172,9 +150,9 @@ describe("Lemonade Moderator timers", () => {
           return ban;
         },
       },
-      members: { unban, removeRole },
+      members: { unban },
     };
-    return { client: { guilds: { fetch: async () => guild } }, unban, removeRole };
+    return { client: { guilds: { fetch: async () => guild } }, unban };
   }
 
   it("lifts its own temporary ban when it's due, then forgets the timer", async () => {
@@ -206,21 +184,27 @@ describe("Lemonade Moderator timers", () => {
     assert.equal(timerCount(), 0);
   });
 
-  it("takes the SOTW role away when due, and drops the timer if they left", async () => {
-    await store.putTimer(timerKey("sotw", GUILD, USER), due({ type: "sotw", roleId: "400000000000000001", caseNumber: null }));
-    const left = fakeClient(null, { removeRole: async () => Promise.reject(apiError(RESTJSONErrorCodes.UnknownMember, "Unknown Member", 404, "DELETE")) });
-    await runDueTimers(left.client, 2000);
-    const args = left.removeRole.mock.calls[0].arguments[0];
-    assert.equal(args.user, USER);
-    assert.equal(args.role, "400000000000000001");
+  it("drops the timer if the ban is gone by the time it unbans", async () => {
+    await store.putTimer(timerKey("unban", GUILD, USER), due());
+    const { client } = fakeClient({ reason: `${banMarker(4)} by mod: spam` }, { unban: async () => Promise.reject(apiError(RESTJSONErrorCodes.UnknownBan, "Unknown Ban", 404, "DELETE")) });
+    await runDueTimers(client, 2000);
     assert.equal(timerCount(), 0);
   });
 
   it("keeps a timer to try again when Discord fails for another reason", async () => {
-    await store.putTimer(timerKey("sotw", GUILD, USER), due({ type: "sotw", roleId: "400000000000000001", caseNumber: null }));
-    const { client } = fakeClient(null, { removeRole: async () => Promise.reject(new Error("network")) });
+    // Its own key: a failed timer waits 5 minutes, which would hold back a later test's.
+    await store.putTimer("unban:retry", due());
+    const { client } = fakeClient({ reason: `${banMarker(4)} by mod: spam` }, { unban: async () => Promise.reject(new Error("network")) });
     await runDueTimers(client, 2000);
     assert.equal(timerCount(), 1);
+  });
+
+  it("drops a SOTW timer saved by an older version without calling Discord", async () => {
+    await store.putTimer("sotw:old", due({ type: "sotw", caseNumber: null }));
+    const fetch = mock.fn();
+    await runDueTimers({ guilds: { fetch } }, 2000);
+    assert.equal(fetch.mock.callCount(), 0);
+    assert.equal(timerCount(), 0);
   });
 
   it("drops a temporary ban's unban when someone unbans them by hand", async () => {

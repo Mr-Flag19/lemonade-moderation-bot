@@ -7,7 +7,6 @@ import { LEMONADE_MOD_DEFAULT_QUESTIONS } from "../src/constants.js";
 import { CONFIG_COMMAND, CONFIG_SECTIONS, configPanel, exportSettings, mergeSettings, readSection, readSettingsFile, sectionModal } from "../src/config-text.js";
 import { handleConfigInteraction } from "../src/config.js";
 import { MODERATION_COMMAND_NAMES } from "../src/moderation-text.js";
-import { PAPER_COMMAND } from "../src/paper.js";
 
 const settings = {
   open: true,
@@ -26,9 +25,6 @@ const settings = {
   acceptMessage: null,
   welcomeMessage: null,
   logChannelId: "200000000000000004",
-  sotwRoleId: "400000000000000003",
-  paperChannelId: null,
-  paperRoleIds: [],
 };
 
 const form = (text, picked = {}) => ({ text: (id) => text[id] ?? "", picked: (id) => picked[id] ?? [] });
@@ -38,8 +34,6 @@ describe("/config command and panel", () => {
     assert.equal(CONFIG_COMMAND.name, "config");
     assert.equal(CONFIG_COMMAND.default_member_permissions, String(PermissionFlagsBits.ManageGuild));
     assert.equal(MODERATION_COMMAND_NAMES.has("config"), false);
-    assert.notEqual(PAPER_COMMAND.name, CONFIG_COMMAND.name);
-    assert.equal(MODERATION_COMMAND_NAMES.has(PAPER_COMMAND.name), false);
   });
 
   it("shows every section with its Edit button, and Close applications while they're open", () => {
@@ -58,7 +52,7 @@ describe("/config command and panel", () => {
 
   it("stays under Discord's 4000 characters of text with the longest settings", () => {
     // Markdown characters are escaped, which doubles them.
-    const long = { ...settings, questions: Array.from({ length: 10 }, () => "*_".repeat(150)), introMessage: "*".repeat(2000), denyMessage: "_".repeat(2000), acceptMessage: "~".repeat(2000), welcomeMessage: "`".repeat(2000), staffRoleIds: Array.from({ length: 20 }, (_, i) => `4000000000000001${String(i).padStart(2, "0")}`), paperRoleIds: Array.from({ length: 20 }, (_, i) => `4000000000000002${String(i).padStart(2, "0")}`) };
+    const long = { ...settings, questions: Array.from({ length: 10 }, () => "*_".repeat(150)), introMessage: "*".repeat(2000), denyMessage: "_".repeat(2000), acceptMessage: "~".repeat(2000), welcomeMessage: "`".repeat(2000), staffRoleIds: Array.from({ length: 20 }, (_, i) => `4000000000000001${String(i).padStart(2, "0")}`) };
     // Every text display's content, as Discord counts it.
     let total = 0;
     JSON.stringify(configPanel(long).toJSON(), (key, value) => {
@@ -86,8 +80,7 @@ describe("/config forms", () => {
     assert.deepEqual(readSection("applications", form({}, { checks: ["200000000000000009"], staff: ["400000000000000001", "400000000000000002"] })), { checksChannelId: "200000000000000009", formChannelId: null, welcomeChannelId: null, roleId: null, staffRoleIds: ["400000000000000001", "400000000000000002"] });
     assert.deepEqual(readSection("requirements", form({ messages: "200", days: " 7 ", reapply: "0" })), { minMessages: 200, minDays: 7, reapplyDays: 0 });
     assert.deepEqual(readSection("questions", form({ questions: "One?\n\n  Two?  \n" })), { questions: ["One?", "Two?"] });
-    assert.deepEqual(readSection("moderation", form({}, { log: ["200000000000000004"], sotw: ["400000000000000003"] })), { logChannelId: "200000000000000004", sotwRoleId: "400000000000000003" });
-    assert.deepEqual(readSection("paper", form({}, { channel: ["200000000000000005"], roles: ["400000000000000001"] })), { paperChannelId: "200000000000000005", paperRoleIds: ["400000000000000001"] });
+    assert.deepEqual(readSection("moderation", form({}, { log: ["200000000000000004"] })), { logChannelId: "200000000000000004" });
   });
 
   it("refuses what isn't a whole number, and settings the schema refuses", () => {
@@ -120,6 +113,11 @@ describe("/config export and import", () => {
 
   it("keeps what a hand-edited file leaves out", () => {
     assert.deepEqual(readSettingsFile(JSON.stringify({ format: "lemonade-moderator-settings", settings: { minMessages: 10 } }), settings), { ...settings, minMessages: 10 });
+  });
+
+  it("still imports a file from before SOTW and paper were removed, ignoring their settings", () => {
+    const old = JSON.stringify({ format: "lemonade-moderator-settings", version: 1, settings: { ...settings, sotwRoleId: "400000000000000003", paperChannelId: "200000000000000005", paperRoleIds: ["400000000000000001"] } });
+    assert.deepEqual(readSettingsFile(old, settings), settings);
   });
 
   it("imports the example export (examples/settings-export.json)", () => {
@@ -248,9 +246,9 @@ describe("/config handler", () => {
     assert.ok(JSON.stringify(calls.followUp).includes("Nothing was saved: The log channel isn't a text channel in the set server."));
     assert.equal(saved.length, 0);
     // Not @everyone either.
-    const everyone = fakeInteraction("modal", { customId: "lmod:cfg-save:moderation", fields: { getField: (id) => ({ values: id === "sotw" ? [GUILD] : [] }), getTextInputValue: () => "" } });
+    const everyone = fakeInteraction("modal", { customId: "lmod:cfg-save:applications", fields: { getField: (id) => ({ values: id === "role" ? [GUILD] : [] }), getTextInputValue: () => "" } });
     await handleConfigInteraction(everyone.interaction);
-    assert.ok(JSON.stringify(everyone.calls.followUp).includes("The SOTW role isn't a role in the set server."));
+    assert.ok(JSON.stringify(everyone.calls.followUp).includes("The QA role isn't a role in the set server."));
   });
 
   it("exports a file that imports back", async () => {
@@ -286,19 +284,20 @@ describe("/config handler", () => {
     assert.equal(saved.length, 0);
   });
 
-  it("only lets someone with Manage Roles pick a QA or SOTW role below theirs, never a moderator role", async () => {
+  it("only lets someone with Manage Roles pick a QA role below theirs, never a moderator role", async () => {
     const pick = async (role, manageRoles = true) => {
-      const { interaction, calls } = fakeInteraction("modal", { customId: "lmod:cfg-save:moderation", manageRoles, fields: { getField: (id) => ({ values: id === "sotw" ? [role] : id === "log" ? ["200000000000000004"] : [] }), getTextInputValue: () => "" } });
+      const values = { checks: [settings.checksChannelId], form: [settings.formChannelId], welcome: [settings.welcomeChannelId], staff: settings.staffRoleIds, role: [role] };
+      const { interaction, calls } = fakeInteraction("modal", { customId: "lmod:cfg-save:applications", manageRoles, fields: { getField: (id) => ({ values: values[id] ?? [] }), getTextInputValue: () => "" } });
       await handleConfigInteraction(interaction);
       return JSON.stringify(calls.followUp);
     };
-    assert.ok((await pick("400000000000000001", false)).includes("Nothing was saved: You need the Manage Roles permission to pick the SOTW role."));
-    assert.ok((await pick("400000000000000008")).includes("The SOTW role can't have moderator permissions"));
-    assert.ok((await pick("400000000000000009")).includes("The SOTW role has to be below your highest role."));
+    assert.ok((await pick("400000000000000003", false)).includes("Nothing was saved: You need the Manage Roles permission to pick the QA role."));
+    assert.ok((await pick("400000000000000008")).includes("The QA role can't have moderator permissions"));
+    assert.ok((await pick("400000000000000009")).includes("The QA role has to be below your highest role."));
     assert.equal(saved.length, 0);
     // The role already set needs nothing, so editing other things still works without Manage Roles.
-    assert.equal(await pick("400000000000000003", false), "[]");
-    assert.equal(await pick("400000000000000001"), "[]");
+    assert.equal(await pick(settings.roleId, false), "[]");
+    assert.equal(await pick("400000000000000003"), "[]");
     assert.equal(saved.length, 2);
   });
 
