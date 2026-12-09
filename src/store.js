@@ -10,7 +10,7 @@
  * What it holds:
  *   settings      one object (settings.js reads it with the defaults filled in)
  *   applications  QA applications, by id
- *   cases         punishments from /timeout, /ban and /warn, by id (numbered per server)
+ *   cases         punishments from /timeout, /ban, /tempban and /warn, by id (numbered per server)
  *   caseCounters  the last case number given in each server, so numbers never repeat
  *   timers        unbans still to do, by "<type>:<guildId>:<userId>"
  *

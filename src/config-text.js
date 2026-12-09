@@ -189,7 +189,7 @@ export function sectionModal(section, s) {
       message("welcome", "Welcome post", "In the welcome channel; {user} mentions them. Empty: the default", s.welcomeMessage, LEMONADE_MOD_DEFAULT_TEXT.welcome),
     );
   } else {
-    modal.addLabelComponents(label("Log channel", "Where /timeout, /ban and /warn post each case").setChannelSelectMenuComponent(channelSelect("log", s.logChannelId)));
+    modal.addLabelComponents(label("Log channel", "Where warns, timeouts and bans are posted").setChannelSelectMenuComponent(channelSelect("log", s.logChannelId)));
   }
   return modal;
 }

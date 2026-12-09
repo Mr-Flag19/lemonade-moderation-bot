@@ -7,7 +7,7 @@
  * form), so it needs the Message Content intent, which Discord's message
  * search also needs.
  *
- * It also moderates the set server (moderation.js): /timeout, /ban, /warn,
+ * It also moderates the set server (moderation.js): /timeout, /ban, /tempban, /warn,
  * /slowmode and /purge, registered there only (with /config), with a case log
  * and timers for temporary bans (GuildModeration tells it about unbans by hand).
  */

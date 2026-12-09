@@ -20,6 +20,8 @@ export const MODERATION_LIMITS = {
   maxTimeout: 28 * DAY,
   minTempBan: MINUTE,
   maxTempBan: 365 * DAY,
+  /** What delete_messages: Yes removes (Discord's maximum). */
+  banDeleteSeconds: 7 * 24 * 60 * 60,
   /** Discord's maximum. */
   maxSlowmodeSeconds: 6 * 60 * 60,
   /** Discord's bulk delete takes at most 100 messages... */
@@ -72,7 +74,7 @@ export function parseSlowmode(input) {
 
 const PERMANENT = new Set(["permanent", "perm", "forever"]);
 
-/** /ban's duration: null for permanent, milliseconds for a temporary ban, "invalid" otherwise. */
+/** /tempban's duration: null for permanent, milliseconds for a temporary ban, "invalid" otherwise. */
 export function parseBanDuration(input) {
   if (PERMANENT.has(input.trim().toLowerCase())) return null;
   const ms = parseDuration(input);
@@ -87,6 +89,8 @@ export const auditReason = (caseNumber, moderatorTag, reason) => `${banMarker(ca
 
 const reasonOption = (description) => (o) => o.setName("reason").setDescription(description).setRequired(true).setMaxLength(LEMONADE_MOD_LIMITS.reason);
 
+const deleteMessagesOption = (o) => o.setName("delete_messages").setDescription("Delete their messages from the past 7 days? (default: No)").addChoices({ name: "Yes", value: "yes" }, { name: "No", value: "no" });
+
 /** Its slash commands, registered in the set server only. Who can use each can be changed in Server Settings > Integrations. */
 export const MODERATION_COMMANDS = [
   new SlashCommandBuilder()
@@ -98,11 +102,19 @@ export const MODERATION_COMMANDS = [
     .addStringOption(reasonOption("Why they are being timed out")),
   new SlashCommandBuilder()
     .setName("ban")
-    .setDescription("Ban a user, temporarily or permanently")
+    .setDescription("Permanently ban a user")
     .setDefaultMemberPermissions(PermissionFlagsBits.BanMembers)
     .addUserOption((o) => o.setName("user").setDescription("Who to ban").setRequired(true))
-    .addStringOption((o) => o.setName("duration").setDescription('e.g. 12h, 7d, 4w, or "permanent"').setRequired(true).setMaxLength(50))
-    .addStringOption(reasonOption("Why they are being banned")),
+    .addStringOption(reasonOption("Why they are being banned"))
+    .addStringOption(deleteMessagesOption),
+  new SlashCommandBuilder()
+    .setName("tempban")
+    .setDescription("Ban a user for a set time")
+    .setDefaultMemberPermissions(PermissionFlagsBits.BanMembers)
+    .addUserOption((o) => o.setName("user").setDescription("Who to ban").setRequired(true))
+    .addStringOption((o) => o.setName("duration").setDescription("e.g. 12h, 7d, 4w (1 minute to 365 days)").setRequired(true).setMaxLength(50))
+    .addStringOption(reasonOption("Why they are being banned"))
+    .addStringOption(deleteMessagesOption),
   new SlashCommandBuilder()
     .setName("warn")
     .setDescription("Warn a member")
@@ -172,14 +184,26 @@ export function caseLogPost(record) {
   return { embeds: [embed], components: [row], allowedMentions: NO_PINGS };
 }
 
-const DM_TITLES = { warn: () => "You've been warned", timeout: (length) => `You've been timed out for ${length}`, ban: (length) => (length ? `You've been banned for ${length}` : "You've been permanently banned") };
+const DM_TITLES = {
+  warn: (server) => `You've been warned in ${server}`,
+  timeout: (server, length) => `You've been timed out in ${server} for ${length}`,
+  ban: (server, length) => (length ? `You've been banned from ${server} for ${length}` : `You've been permanently banned from ${server}`),
+};
 
-/** What the punished person is DMed. `length` is "2h" and the like (null: a warn or a permanent ban). */
-export function punishmentDm({ type, length = null, reason, number, moderatorName }) {
+/**
+ * What the punished person is DMed, with their avatar in the corner. `length` is "2h" and the like and
+ * `endsAt` when it's over (both null for a warn or a permanent ban).
+ */
+export function punishmentDm({ type, server, avatarURL, length = null, endsAt = null, reason, number, moderatorName }) {
+  const lines = [`**Reason:** ${reason}`];
+  // What happens next. Discord shows the time as a live countdown in their own time zone.
+  if (type === "warn") lines.push("", "Further rule breaks may lead to a timeout or ban.");
+  else if (endsAt) lines.push("", `**Ends:** <t:${Math.floor(endsAt.getTime() / 1000)}:R>`);
   const embed = new EmbedBuilder()
     .setColor(COLORS[type])
-    .setTitle(DM_TITLES[type](length))
-    .setDescription(`**Reason:** ${reason}`)
+    .setTitle(DM_TITLES[type](server, length).slice(0, 256))
+    .setThumbnail(avatarURL)
+    .setDescription(lines.join("\n"))
     .setFooter({ text: `Case #${number} · ${moderatorName}` });
   return { embeds: [embed], allowedMentions: NO_PINGS };
 }
