@@ -37,4 +37,5 @@ export const lemonadeModSettingsSchema = z.object({
   acceptMessage: text,
   welcomeMessage: text,
   logChannelId: id,
+  allowSelfPunish: z.boolean(),
 });

@@ -29,6 +29,7 @@ export async function getLemonadeModSettings() {
     acceptMessage: row?.acceptMessage ?? null,
     welcomeMessage: row?.welcomeMessage ?? null,
     logChannelId: row?.logChannelId ?? null,
+    allowSelfPunish: row?.allowSelfPunish ?? false,
   };
 }
 

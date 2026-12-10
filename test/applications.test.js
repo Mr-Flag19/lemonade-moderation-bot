@@ -100,6 +100,7 @@ describe("Lemonade Moderator settings on the server", () => {
     acceptMessage: null,
     welcomeMessage: "Welcome {user}",
     logChannelId: "200000000000000004",
+    allowSelfPunish: false,
   };
 
   it("refuses bad input and treats empty messages as the default", () => {
@@ -119,7 +120,7 @@ describe("Lemonade Moderator settings on the server", () => {
     ]),
     roles: new Set(["400000000000000001", "400000000000000002"]),
   };
-  const empty = { guildId: null, checksChannelId: null, formChannelId: null, roleId: null, welcomeChannelId: null, logChannelId: null, staffRoleIds: [] };
+  const empty = { guildId: null, checksChannelId: null, formChannelId: null, roleId: null, welcomeChannelId: null, logChannelId: null, staffRoleIds: [], allowSelfPunish: false };
 
   it("only takes channels and roles from the set server, of the right kind", () => {
     const input = lemonadeModSettingsSchema.parse(valid);
@@ -133,7 +134,7 @@ describe("Lemonade Moderator settings on the server", () => {
 
   it("lets the server be set before the bot is added, but no new channels until it is", () => {
     const input = lemonadeModSettingsSchema.parse(valid);
-    const onlyServer = { ...input, checksChannelId: null, formChannelId: null, roleId: null, welcomeChannelId: null, logChannelId: null, staffRoleIds: [] };
+    const onlyServer = { ...input, checksChannelId: null, formChannelId: null, roleId: null, welcomeChannelId: null, logChannelId: null, staffRoleIds: [], allowSelfPunish: false };
     assert.equal(checkSettingsIds(onlyServer, empty, null), null);
     assert.match(checkSettingsIds(input, empty, null), /Add the bot to the server first/);
     assert.equal(checkSettingsIds({ ...onlyServer, staffRoleIds: ["400000000000000001"] }, empty, null), "Add the bot to the server first, then pick the staff roles.");

@@ -67,21 +67,20 @@ function fetchMember(guild, userId) {
   return nullIf(RESTJSONErrorCodes.UnknownMember, guild.members.fetch({ user: userId, force: true }));
 }
 
-// TEMPORARY, for testing: moderators can punish themselves. Set to false (or revert the commit that added it) when done.
-const SELF_PUNISH_TEST = true;
-
 /** Why the moderator can't punish this person, or null. Pure, exported for tests. */
 export function moderationBlocker(input) {
-  if (input.targetId === input.moderatorId) return SELF_PUNISH_TEST ? null : "You can't punish yourself.";
+  if (input.targetId === input.moderatorId) return input.allowSelf ? null : "You can't punish yourself.";
   if (input.targetId === input.botId) return "I can't punish myself.";
   if (input.targetId === input.ownerId) return "You can't punish the server owner.";
   if (input.targetTop !== null && input.moderatorId !== input.ownerId && input.moderatorTop <= input.targetTop) return "You can't punish someone whose top role is equal to or higher than yours.";
   return null;
 }
 
-function assertCanModerate(interaction, user, member) {
+async function assertCanModerate(interaction, user, member) {
   const { guild, member: moderator } = interaction;
+  const { allowSelfPunish } = await getLemonadeModSettings();
   const problem = moderationBlocker({
+    allowSelf: allowSelfPunish,
     targetId: user.id,
     moderatorId: moderator.id,
     botId: interaction.client.user.id,
@@ -305,7 +304,7 @@ async function timeoutCommand(interaction) {
   if (!duration || duration > MODERATION_LIMITS.maxTimeout) throw new ModerationError("Use a duration like `10m`, `2h` or `1d12h`, up to 28 days.");
   const member = await fetchMember(interaction.guild, user.id);
   if (!member) throw new ModerationError("That user isn't in this server.");
-  assertCanModerate(interaction, user, member);
+  await assertCanModerate(interaction, user, member);
   if (!member.moderatable) throw new ModerationError("I can't timeout that member. Administrators can't be timed out, and my role must be above theirs.");
 
   const number = await reserveCaseNumber(interaction.guildId);
@@ -332,7 +331,7 @@ async function giveBan(interaction, duration) {
   const deleteMessages = interaction.options.getString("delete_messages") === "yes";
   // People who already left can still be banned.
   const member = await fetchMember(guild, user.id);
-  assertCanModerate(interaction, user, member);
+  await assertCanModerate(interaction, user, member);
   // Nobody can lift their own permanent ban, so testing on yourself is temporary bans only.
   if (duration === null && user.id === interaction.user.id) throw new ModerationError("You can't permanently ban yourself. Use /tempban with a duration like `1m`.");
   if (member && !member.bannable) throw new ModerationError("I can't ban that member. My role must be above theirs and I need Ban Members.");
@@ -371,7 +370,7 @@ async function warnCommand(interaction) {
   if (user.bot) throw new ModerationError("You can't warn a bot.");
   const member = await fetchMember(interaction.guild, user.id);
   if (!member) throw new ModerationError("That user isn't in this server.");
-  assertCanModerate(interaction, user, member);
+  await assertCanModerate(interaction, user, member);
 
   const number = await reserveCaseNumber(interaction.guildId);
   const sent = await dmPunishment(interaction, user, { type: "warn", reason, number });

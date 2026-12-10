@@ -63,6 +63,7 @@ export const LEMONADE_MOD_DEFAULT_TEXT = {
  *   questions
  *   introMessage, denyMessage, acceptMessage, welcomeMessage   Null: the default text (LEMONADE_MOD_DEFAULT_TEXT).
  *   logChannelId      Moderation: where /timeout, /ban, /tempban and /warn post each case.
+ *   allowSelfPunish   Moderation, for testing: moderators can warn, time out and temp ban themselves.
  */
 
 /**

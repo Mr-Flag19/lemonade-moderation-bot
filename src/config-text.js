@@ -23,6 +23,8 @@ import {
   SectionBuilder,
   SeparatorBuilder,
   SlashCommandBuilder,
+  StringSelectMenuBuilder,
+  StringSelectMenuOptionBuilder,
   TextDisplayBuilder,
   TextInputBuilder,
   TextInputStyle,
@@ -94,7 +96,7 @@ export function sectionText(section, s) {
     const shown = (set) => (set ? `"${preview(set, 60)}"` : "Default");
     lines.push(`DM intro: ${shown(s.introMessage)}`, `Denied: ${shown(s.denyMessage)}`, `Accepted: ${shown(s.acceptMessage)}`, `Welcome post: ${shown(s.welcomeMessage)}`);
   } else {
-    lines.push(`Log channel: ${channel(s.logChannelId)}`);
+    lines.push(`Log channel: ${channel(s.logChannelId)}`, `Self-punishment (for testing): ${s.allowSelfPunish ? "**On**" : "Off"}`);
   }
   return lines.join("\n");
 }
@@ -189,7 +191,13 @@ export function sectionModal(section, s) {
       message("welcome", "Welcome post", "In the welcome channel; {user} mentions them. Empty: the default", s.welcomeMessage, LEMONADE_MOD_DEFAULT_TEXT.welcome),
     );
   } else {
-    modal.addLabelComponents(label("Log channel", "Where warns, timeouts and bans are posted").setChannelSelectMenuComponent(channelSelect("log", s.logChannelId)));
+    const choice = (name, value, selected) => new StringSelectMenuOptionBuilder().setLabel(name).setValue(value).setDefault(selected);
+    modal.addLabelComponents(
+      label("Log channel", "Where warns, timeouts and bans are posted").setChannelSelectMenuComponent(channelSelect("log", s.logChannelId)),
+      label("Self-punishment", "For testing: moderators can punish themselves").setStringSelectMenuComponent(
+        new StringSelectMenuBuilder().setCustomId("self").addOptions(choice("Off", "off", !s.allowSelfPunish), choice("On", "on", s.allowSelfPunish)),
+      ),
+    );
   }
   return modal;
 }
@@ -225,7 +233,7 @@ export function readSection(section, form) {
   }
   if (section === "questions") return { questions: form.text("questions").split("\n").map((q) => q.trim()).filter(Boolean) };
   if (section === "messages") return { introMessage: form.text("intro"), denyMessage: form.text("deny"), acceptMessage: form.text("accept"), welcomeMessage: form.text("welcome") };
-  return { logChannelId: one("log") };
+  return { logChannelId: one("log"), allowSelfPunish: one("self") === "on" };
 }
 
 /** The settings with a change applied, checked against the settings schema (the server never changes), or what's wrong. Pure, exported for tests. */

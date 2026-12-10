@@ -25,6 +25,7 @@ const settings = {
   acceptMessage: null,
   welcomeMessage: null,
   logChannelId: "200000000000000004",
+  allowSelfPunish: false,
 };
 
 const form = (text, picked = {}) => ({ text: (id) => text[id] ?? "", picked: (id) => picked[id] ?? [] });
@@ -80,7 +81,8 @@ describe("/config forms", () => {
     assert.deepEqual(readSection("applications", form({}, { checks: ["200000000000000009"], staff: ["400000000000000001", "400000000000000002"] })), { checksChannelId: "200000000000000009", formChannelId: null, welcomeChannelId: null, roleId: null, staffRoleIds: ["400000000000000001", "400000000000000002"] });
     assert.deepEqual(readSection("requirements", form({ messages: "200", days: " 7 ", reapply: "0" })), { minMessages: 200, minDays: 7, reapplyDays: 0 });
     assert.deepEqual(readSection("questions", form({ questions: "One?\n\n  Two?  \n" })), { questions: ["One?", "Two?"] });
-    assert.deepEqual(readSection("moderation", form({}, { log: ["200000000000000004"] })), { logChannelId: "200000000000000004" });
+    assert.deepEqual(readSection("moderation", form({}, { log: ["200000000000000004"], self: ["on"] })), { logChannelId: "200000000000000004", allowSelfPunish: true });
+    assert.deepEqual(readSection("moderation", form({}, { self: ["off"] })), { logChannelId: null, allowSelfPunish: false });
   });
 
   it("refuses what isn't a whole number, and settings the schema refuses", () => {
@@ -118,6 +120,15 @@ describe("/config export and import", () => {
   it("still imports a file from before SOTW and paper were removed, ignoring their settings", () => {
     const old = JSON.stringify({ format: "lemonade-moderator-settings", version: 1, settings: { ...settings, sotwRoleId: "400000000000000003", paperChannelId: "200000000000000005", paperRoleIds: ["400000000000000001"] } });
     assert.deepEqual(readSettingsFile(old, settings), settings);
+  });
+
+  it("shows and keeps the self-punishment setting", () => {
+    const on = { ...settings, allowSelfPunish: true };
+    assert.ok(JSON.stringify(configPanel(on).toJSON()).includes("Self-punishment (for testing): **On**"));
+    assert.ok(JSON.stringify(configPanel(settings).toJSON()).includes("Self-punishment (for testing): Off"));
+    const options = JSON.stringify(sectionModal("moderation", on).toJSON());
+    assert.match(options, /"value":"on","default":true/);
+    assert.deepEqual(readSettingsFile(exportSettings(on, new Date()), settings), on);
   });
 
   it("imports the example export (examples/settings-export.json)", () => {

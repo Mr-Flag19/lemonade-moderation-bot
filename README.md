@@ -66,7 +66,7 @@ A new install starts with no channels or roles picked, so applications stay clos
 - **Requirements**: messages and days needed, and days before someone denied can apply again.
 - **Form questions**: one per line, up to 10.
 - **Messages**: the DM intro, denial, acceptance and welcome texts (`{user}` mentions them in the welcome). Empty means the default.
-- **Moderation**: the log channel for cases.
+- **Moderation**: the log channel for cases, and self-punishment (off by default; turn it on to let moderators warn, time out or temp ban themselves while testing).
 
 Picking a QA role also needs **Manage Roles**, a role below your own highest role, and a role without moderator permissions (it's handed out to members).
 

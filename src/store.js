@@ -40,6 +40,7 @@ export const DEFAULT_SETTINGS = {
   acceptMessage: null,
   welcomeMessage: null,
   logChannelId: null,
+  allowSelfPunish: false,
 };
 
 const empty = () => ({ version: 1, settings: null, applications: {}, cases: {}, caseCounters: {}, timers: {} });

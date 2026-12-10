@@ -25,6 +25,7 @@
     "denyMessage": null,
     "acceptMessage": null,
     "welcomeMessage": null,
-    "logChannelId": null
+    "logChannelId": null,
+    "allowSelfPunish": false
   }
 }
