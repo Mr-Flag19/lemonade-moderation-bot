@@ -1,7 +1,6 @@
 /**
  * Lemonade Moderator's /config (pure builders and parsers; the handler is in
  * config.js). Custom ids:
- *   lmod:cfg-open | lmod:cfg-close       Open / Close applications, on the panel
  *   lmod:cfg-edit:<section>              Edit, beside a section (opens its form)
  *   lmod:cfg-save:<section>              That form
  *   lmod:cfg-export                      Export, sends the settings as a file
@@ -41,8 +40,6 @@ export const CONFIG_COMMAND = new SlashCommandBuilder()
   .toJSON();
 
 export const CONFIG_IDS = {
-  open: "lmod:cfg-open",
-  close: "lmod:cfg-close",
   edit: "lmod:cfg-edit",
   save: "lmod:cfg-save",
   export: "lmod:cfg-export",
@@ -51,7 +48,7 @@ export const CONFIG_IDS = {
   importFile: "file",
 };
 
-/** The panel's sections, in the order people set it up: who reviews applications, who can apply, what they're asked and told, then moderation. */
+/** The panel's sections, in the order people set it up: who reviews applications, what the checks look for, what applicants are asked and told, then moderation. */
 export const CONFIG_SECTIONS = ["applications", "requirements", "questions", "messages", "moderation"];
 
 export function isConfigSection(value) {
@@ -87,9 +84,9 @@ function preview(text, max) {
 export function sectionText(section, s) {
   const lines = [`### ${TITLES[section]}`];
   if (section === "applications") {
-    lines.push(`Checks channel: ${channel(s.checksChannelId)}`, `Form review channel: ${channel(s.formChannelId)}`, `Welcome channel: ${channel(s.welcomeChannelId)}`, `QA role: ${role(s.roleId)}`, `Staff roles: ${roles(s.staffRoleIds, "None (only Manage Server)")}`);
+    lines.push(`Form review channel: ${channel(s.formChannelId)}`, `Welcome channel: ${channel(s.welcomeChannelId)}`, `QA role: ${role(s.roleId)}`, `Staff roles: ${roles(s.staffRoleIds, "None (only Manage Server)")}`);
   } else if (section === "requirements") {
-    lines.push(`At least **${s.minMessages}** messages and **${days(s.minDays)}** in the server.`, s.reapplyDays > 0 ? `Someone denied can apply again after **${days(s.reapplyDays)}**.` : "Someone denied can apply again any time.");
+    lines.push(`Staff are shown whether applicants have **${s.minMessages}** messages and **${days(s.minDays)}** in the server.`, s.reapplyDays > 0 ? `Someone denied can apply again after **${days(s.reapplyDays)}**.` : "Someone denied can apply again any time.");
   } else if (section === "questions") {
     lines.push(...s.questions.map((q, i) => `${i + 1}. ${preview(q, 80)}`));
   } else if (section === "messages") {
@@ -101,19 +98,16 @@ export function sectionText(section, s) {
   return lines.join("\n");
 }
 
-/** The /config panel: whether applications are open, Export and Import, then every section with its Edit button. Pure, exported for tests. */
+/** The /config panel: Export and Import, then every section with its Edit button. Pure, exported for tests. */
 export function configPanel(s) {
   // The server is always set here: /config only answers in it.
   const missing = missingSettings(s).filter((name) => name !== "Server");
-  const status = [`## Lemonade Moderator settings`, s.open ? "Applications are **open**." : "Applications are **closed**: DMs are told so."];
+  const status = [`## Lemonade Moderator settings`];
   if (missing.length) status.push(`It can't take applications until these are set: ${missing.join(", ")}.`);
   const container = new ContainerBuilder()
     .addTextDisplayComponents(new TextDisplayBuilder().setContent(status.join("\n")))
     .addActionRowComponents(
       new ActionRowBuilder().addComponents(
-        s.open
-          ? new ButtonBuilder().setCustomId(CONFIG_IDS.close).setLabel("Close applications").setStyle(ButtonStyle.Danger)
-          : new ButtonBuilder().setCustomId(CONFIG_IDS.open).setLabel("Open applications").setStyle(ButtonStyle.Success),
         new ButtonBuilder().setCustomId(CONFIG_IDS.export).setLabel("Export").setStyle(ButtonStyle.Secondary),
         new ButtonBuilder().setCustomId(CONFIG_IDS.import).setLabel("Import").setStyle(ButtonStyle.Secondary),
       ),
@@ -163,16 +157,15 @@ export function sectionModal(section, s) {
   const modal = new ModalBuilder().setCustomId(`${CONFIG_IDS.save}:${section}`).setTitle(TITLES[section]);
   if (section === "applications") {
     modal.addLabelComponents(
-      label("Checks channel", "Where each attempt's auto-checks go for staff to approve or deny").setChannelSelectMenuComponent(channelSelect("checks", s.checksChannelId)),
-      label("Form review channel", "Where filled-in forms go for staff to accept or deny").setChannelSelectMenuComponent(channelSelect("form", s.formChannelId)),
+      label("Form review channel", "Where applications go for staff to accept or deny").setChannelSelectMenuComponent(channelSelect("form", s.formChannelId)),
       label("Welcome channel", "Where accepted people are welcomed").setChannelSelectMenuComponent(channelSelect("welcome", s.welcomeChannelId)),
       label("QA role", "Given when staff press Accept on a form").setRoleSelectMenuComponent(roleSelect("role", s.roleId ? [s.roleId] : [])),
       label("Staff roles", "Who can press the staff buttons (Manage Server always can)").setRoleSelectMenuComponent(roleSelect("staff", s.staffRoleIds, LEMONADE_MOD_LIMITS.staffRoles)),
     );
   } else if (section === "requirements") {
     modal.addLabelComponents(
-      label("Messages in the server", "At least this many, counted in the whole server").setTextInputComponent(textInput("messages", TextInputStyle.Short, 7, String(s.minMessages)).setRequired(true)),
-      label("Days in the server", "At least this long since they joined").setTextInputComponent(textInput("days", TextInputStyle.Short, 4, String(s.minDays)).setRequired(true)),
+      label("Messages in the server", "Staff see if an applicant has fewer, counted in the whole server").setTextInputComponent(textInput("messages", TextInputStyle.Short, 7, String(s.minMessages)).setRequired(true)),
+      label("Days in the server", "Staff see if an applicant joined more recently").setTextInputComponent(textInput("days", TextInputStyle.Short, 4, String(s.minDays)).setRequired(true)),
       label("Days before applying again", "After a denial (0: any time)").setTextInputComponent(textInput("reapply", TextInputStyle.Short, 4, String(s.reapplyDays)).setRequired(true)),
     );
   } else if (section === "questions") {
@@ -223,7 +216,7 @@ function wholeNumber(value) {
  */
 export function readSection(section, form) {
   const one = (id) => form.picked(id)[0] ?? null;
-  if (section === "applications") return { checksChannelId: one("checks"), formChannelId: one("form"), welcomeChannelId: one("welcome"), roleId: one("role"), staffRoleIds: form.picked("staff") };
+  if (section === "applications") return { formChannelId: one("form"), welcomeChannelId: one("welcome"), roleId: one("role"), staffRoleIds: form.picked("staff") };
   if (section === "requirements") {
     const minMessages = wholeNumber(form.text("messages"));
     const minDays = wholeNumber(form.text("days"));

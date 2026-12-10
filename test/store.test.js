@@ -43,7 +43,7 @@ describe("store: saving", () => {
   it("reloads exactly what was saved, Dates included", async () => {
     const store = fileStore();
     await store.ensureSettings(GUILD);
-    await store.createApplication({ id: "a1", userId: "500000000000000001", status: "checks", checks: { passed: true, failures: [] }, checksMessageId: "700000000000000001" });
+    await store.createApplication({ id: "a1", userId: "500000000000000001", status: "checks", checks: { passed: true, failures: [] } });
     await store.updateApplicationIf("a1", { status: "checks" }, { status: "form", questions: ["Q?"], answers: null, decidedBy: "600000000000000001", decidedAt: new Date("2026-12-01T00:00:00Z") });
     await store.createCase({ guildId: GUILD, number: 1, type: "warn", userId: "500000000000000001", userTag: "sam", moderatorId: "600000000000000001", punishment: "Warn", reason: "spam" });
     await store.putTimer("unban:x:y", { type: "unban", guildId: GUILD, userId: "500000000000000001", caseNumber: 1, runAt: new Date("2026-12-10T00:00:00Z") });

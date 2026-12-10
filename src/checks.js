@@ -2,7 +2,7 @@
  * Lemonade Moderator's auto-checks: how many messages someone has in the
  * whole set server and how long they've been in it. Counting uses Discord's guild message search (it needs Read Message
  * History and the Message Content intent), so it only sees channels the bot
- * can read. The results only ever go to staff, never to the applicant.
+ * can read. The results only ever go to staff, with the answers, never to the applicant.
  */
 import { DiscordAPIError } from "discord.js";
 import { logger } from "./logger.js";

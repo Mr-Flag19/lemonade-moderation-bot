@@ -3,9 +3,8 @@
  *   lmod:apply                    Apply for QA, under the DM intro
  *   lmod:fcancel:<app>            Cancel, under a form question
  *   lmod:fsend:<app>              Send application, under the answers
- *   lmod:cok|cno:<app>            Approve / Deny on the auto-check post
  *   lmod:fok|fno:<app>            Accept / Deny on the form post (Accept gives the QA role)
- * (lmod:tok, tno and tclose were the removed ticket's buttons: never reuse them.)
+ * (lmod:tok, tno, tclose, cok and cno were removed steps' buttons: never reuse them.)
  * Every builder returns { content?, embeds, components?, allowedMentions }: it fits a new message, a reply and an edit alike.
  */
 import { ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder } from "discord.js";
@@ -99,34 +98,14 @@ export function checkLines(checks, minMessages, minDays) {
   ];
 }
 
-/** A staff decision shown on a post: { label, by, good }. */
-
-function checksEmbed(input) {
-  const { checks } = input;
-  const embed = new EmbedBuilder()
-    .setColor(input.decision ? (input.decision.good ? LMOD_COLORS.good : LMOD_COLORS.bad) : checks.passed ? LMOD_COLORS.good : LMOD_COLORS.bad)
-    .setTitle(checks.passed ? "QA application: passed the auto-checks" : "QA application: failed the auto-checks")
-    .setDescription(cut(`${who(input.userId, input.userName)}\n\n${checkLines(checks, input.minMessages, input.minDays).join("\n")}`, 4000))
-    .setTimestamp(new Date(checks.at));
-  if (checks.failures.length) embed.addFields({ name: "Why it failed", value: cut(checks.failures.map((f) => `- ${f}`).join("\n"), 1024) });
-  if (input.decision) embed.addFields({ name: input.decision.label, value: `<@${input.decision.by}>` });
-  return embed;
-}
-
-export function checksPost(input) {
-  return {
-    embeds: [checksEmbed(input)],
-    components: input.decision ? [] : [row(button(`lmod:cok:${input.appId}`, "Approve", ButtonStyle.Success), button(`lmod:cno:${input.appId}`, "Deny", ButtonStyle.Danger))],
-    allowedMentions: NO_PINGS,
-  };
-}
-
+/** `decision` is a staff decision shown on the post: { label, by, good }. */
 function answersEmbed(title, input) {
-  const summary = input.checks ? (input.checks.passed ? "Passed the auto-checks." : `Failed the auto-checks: ${input.checks.failures.join(" ")}`) : "";
+  const { checks } = input;
+  const summary = checks ? `**Auto-checks: ${checks.passed ? "passed" : "failed"}**\n${checkLines(checks, input.minMessages, input.minDays).join("\n")}` : "";
   const embed = new EmbedBuilder()
     .setColor(input.decision ? (input.decision.good ? LMOD_COLORS.good : LMOD_COLORS.bad) : LMOD_COLORS.pending)
     .setTitle(title)
-    .setDescription(cut(`${who(input.userId, input.userName)}${summary ? `\n-# ${summary}` : ""}`, 1000))
+    .setDescription(cut(`${who(input.userId, input.userName)}${summary ? `\n\n${summary}` : ""}`, 1000))
     .addFields(answerFields(input.qa));
   if (input.decision) embed.addFields({ name: input.decision.label, value: `<@${input.decision.by}>` });
   return embed;

@@ -1,14 +1,13 @@
 /**
  * Lemonade Moderator's application flow, step by step:
  *  1. Someone DMs it: it asks if they'd like to apply for QA (Apply button).
- *  2. Apply runs the auto-checks (checks.js: messages in the whole server and
- *     days in it) and posts the results and why it failed in the checks channel. Staff approve or
- *     deny every attempt, passed or not; the applicant is only told it's
- *     with staff, never why.
- *  3. Approved: the form's questions come one at a time in their DMs, then
- *     Send application posts the answers in the form review channel.
- *  4. Accept on the form gives the QA role, posts the welcome and tells
- *     them. A deny at any step sends only the denial message set with /config.
+ *  2. Apply sends the form's questions one at a time in their DMs.
+ *  3. Send application runs the auto-checks (checks.js: messages in the whole
+ *     server and days in it) and posts the answers with the results in the form
+ *     review channel. The checks never block anyone and the applicant is never
+ *     told them.
+ *  4. Staff review it once. Accept gives the QA role, posts the welcome and
+ *     tells them; Deny sends only the denial message set with /config.
  * Every step is saved on the application, so a restart carries on where it was.
  */
 import { randomUUID } from "node:crypto";
@@ -18,7 +17,7 @@ import { logger } from "./logger.js";
 import { clearOldCancelButtons } from "./dm-stale-buttons.js";
 import { getStore } from "./store.js";
 import { runChecks } from "./checks.js";
-import { answersFile, checksPost, confirmMessage, dmText, formPost, introMessage, questionMessage } from "./messages.js";
+import { answersFile, confirmMessage, dmText, formPost, introMessage, questionMessage } from "./messages.js";
 import { getLemonadeModSettings, missingSettings, textOf } from "./settings.js";
 
 const DAY_MS = 86_400_000;
@@ -109,8 +108,8 @@ async function handleDmNow(client, message) {
     if (shouldReply(userId)) await message.reply({ ...dmText("Your application is with staff. You'll hear back here once they've reviewed it."), allowedMentions: { repliedUser: false, parse: [] } });
     return;
   }
-  if (!settings.open || !readyGuild(client, settings)) {
-    if (shouldReply(userId)) await message.reply({ ...dmText("QA applications aren't open right now. Check back later!"), allowedMentions: { repliedUser: false, parse: [] } });
+  if (!readyGuild(client, settings)) {
+    if (shouldReply(userId)) await message.reply({ ...dmText("QA applications aren't available right now. Check back later!"), allowedMentions: { repliedUser: false, parse: [] } });
     return;
   }
   // The intro every time they DM with nothing open (not rate limited: it's the way in).
@@ -161,7 +160,7 @@ async function answerQuestion(message, app) {
 
 // --- Buttons ---------------------------------------------------------------
 
-/** Every lmod: button. True when it was one. Applicant buttons are answered first: they wait their turn behind each other, and Apply's checks can take a while. */
+/** Every lmod: button. True when it was one. Applicant buttons are answered first: they wait their turn behind each other, and sending one runs the checks, which can take a while. */
 export async function handleInteraction(client, interaction) {
   if (!interaction.isButton() || !interaction.customId.startsWith("lmod:")) return false;
   const [, action, id] = interaction.customId.split(":");
@@ -171,7 +170,7 @@ export async function handleInteraction(client, interaction) {
   } else if ((action === "fcancel" || action === "fsend") && id) {
     await interaction.deferUpdate();
     await oneAtATime(interaction.user.id, () => formButton(client, interaction, action, id));
-  } else if (id && ["cok", "cno", "fok", "fno"].includes(action ?? "")) await staffButton(client, interaction, action, id);
+  } else if (id && ["fok", "fno"].includes(action ?? "")) await staffButton(client, interaction, action, id);
   // Any other lmod: button is from an older version (like the ticket buttons that were removed).
   else await ephemeral(interaction, "This button doesn't do anything any more.");
   return true;
@@ -186,7 +185,8 @@ function ephemeral(interaction, content) {
 export function applyBlocker(input) {
   const { latest } = input;
   if (!latest) return null;
-  if (LEMONADE_MOD_ACTIVE.includes(latest.status)) return "You already have an application in progress. You'll hear back here.";
+  if (latest.status === "form") return "You've already started an application. Finish it here, or press Cancel application.";
+  if (latest.status === "form_review") return "Your application is already with staff. You'll hear back here.";
   if (latest.status === "accepted" && input.hasRole) return "You're already in Lemonade QA!";
   if (latest.status === "denied" && input.reapplyDays > 0) {
     const again = (latest.decidedAt ?? latest.updatedAt).getTime() + input.reapplyDays * DAY_MS;
@@ -198,30 +198,18 @@ export function applyBlocker(input) {
 async function apply(client, interaction) {
   const settings = await getLemonadeModSettings();
   const guild = readyGuild(client, settings);
-  if (!settings.open || !guild) return void (await ephemeral(interaction, "QA applications aren't open right now. Check back later!"));
+  if (!guild) return void (await ephemeral(interaction, "QA applications aren't available right now. Check back later!"));
   const userId = interaction.user.id;
   const member = await guild.members.fetch({ user: userId, force: true }).catch(() => null);
   const blocker = applyBlocker({ latest: await latestApplication(userId), hasRole: Boolean(member?.roles.cache.has(settings.roleId)), reapplyDays: settings.reapplyDays, now: new Date() });
   if (blocker) return void (await ephemeral(interaction, blocker));
-  const checks = await runChecks(client, guild, userId, { minMessages: settings.minMessages, minDays: settings.minDays });
-  // Posted before it's saved: a restart in between leaves a post whose buttons say it's gone, never an application stuck "in progress".
   const id = randomUUID();
-  try {
-    const channel = await guild.channels.fetch(settings.checksChannelId);
-    if (!channel?.isSendable()) throw new Error("the checks channel isn't a text channel the bot can post in");
-    const post = await channel.send(checksPost({ appId: id, userId, userName: interaction.user.username, checks, minMessages: settings.minMessages, minDays: settings.minDays }));
-    await getStore()
-      .createApplication({ id, userId, status: "checks", checks, checksMessageId: post.id })
-      .catch(async (error) => {
-        await post.delete().catch(() => undefined);
-        throw error;
-      });
-  } catch (error) {
-    logger.warn({ err: error, userId }, "lemonade moderator: couldn't send an application to the checks channel");
-    return void (await ephemeral(interaction, "Your application couldn't be sent to staff right now. Please try again later."));
-  }
-  // Never says how the checks went: staff decide either way.
-  await ephemeral(interaction, "✅ Your application was sent to staff. You'll hear back here once they've reviewed it.");
+  const { questions } = settings;
+  // answers stays null until the first question reaches them (answerQuestion sends it when they DM, if this DM fails).
+  await getStore().createApplication({ id, userId, status: "form", questions });
+  await ephemeral(interaction, "Answer the questions below, one message per answer.");
+  if (await dm(client, userId, questionMessage(id, questions[0], 0, questions.length))) await getStore().updateApplicationIf(id, { status: "form", answers: null }, { answers: [] });
+  else await ephemeral(interaction, "I couldn't send the first question. Send me any message to get it.");
 }
 
 /** Cancel or Send under their DM form (already deferred as an update of that message). */
@@ -243,9 +231,12 @@ async function formButton(client, interaction, action, id) {
   const guild = readyGuild(client, settings);
   const channel = guild ? await guild.channels.fetch(settings.formChannelId).catch(() => null) : null;
   if (!channel?.isSendable()) return void (await say("Your application couldn't be sent to staff right now. Please try again in a bit."));
-  if (!(await move(id, "form", { status: "form_review" }))) return void (await say("This application isn't open any more."));
+  const { minMessages, minDays } = settings;
+  // For staff only, shown with the answers. Run before it moves on, so a restart meanwhile leaves it sendable.
+  const checks = await runChecks(client, guild, app.userId, { minMessages, minDays });
+  if (!(await move(id, "form", { status: "form_review", checks }))) return void (await say("This application isn't open any more."));
   try {
-    const post = await channel.send({ ...formPost({ appId: id, userId: app.userId, userName: interaction.user.username, qa, checks: checksOf(app) }), files: answersFile(qa) });
+    const post = await channel.send({ ...formPost({ appId: id, userId: app.userId, userName: interaction.user.username, qa, checks, minMessages, minDays }), files: answersFile(qa) });
     await getStore().updateApplication(id, { formMessageId: post.id });
   } catch (error) {
     logger.warn({ err: error, appId: id }, "lemonade moderator: couldn't post a form for review");
@@ -274,56 +265,38 @@ async function staffButton(client, interaction, action, id) {
   const decision = (label, good) => ({ label, by, good });
   const dmNote = (sent) => (sent ? "" : " Couldn't DM them (their DMs are closed or they blocked the bot).");
 
-  if (action === "cok" || action === "cno") {
-    const checks = checksOf(app);
-    if (!checks) return void (await ephemeral(interaction, "This application has no check results."));
-    const approve = action === "cok";
-    const questions = settings.questions;
-    // answers stays null until the first question reaches them (answerQuestion sends it when they DM, if this DM fails).
-    if (!(await move(id, "checks", approve ? { status: "form", questions, answers: null, ...decided } : { status: "denied", ...decided }))) return void (await ephemeral(interaction, "Someone already decided this one."));
-    await interaction.update(checksPost({ appId: id, userId: app.userId, userName, checks, minMessages: settings.minMessages, minDays: settings.minDays, decision: decision(approve ? "Approved by" : "Denied by", approve) }));
-    let sent;
-    if (approve) {
-      sent = (await dm(client, app.userId, dmText("Your QA application moved on to the next step! Please answer these questions here, one message per answer."))) && (await dm(client, app.userId, questionMessage(id, questions[0], 0, questions.length)));
-      if (sent) await getStore().updateApplicationIf(id, { status: "form", answers: null }, { answers: [] });
-    } else sent = await dm(client, app.userId, dmText(textOf(settings, "deny")));
-    await interaction.followUp({ content: approve ? (sent ? "Approved: the form was sent to their DMs." : `Approved, but the form couldn't be sent: their DMs are closed or they blocked the bot. They get it as soon as they DM it.`) : `Denied: they got the denial message.${dmNote(sent)}`, flags: MessageFlags.Ephemeral });
-    return;
+  const qa = qaOf(app);
+  const post = { appId: id, userId: app.userId, userName, qa, checks: checksOf(app), minMessages: settings.minMessages, minDays: settings.minDays };
+  if (action === "fno") {
+    if (!(await move(id, "form_review", { status: "denied", ...decided }))) return void (await ephemeral(interaction, "Someone already decided this one."));
+    await interaction.update(formPost({ ...post, decision: decision("Denied by", false) }));
+    const sent = await dm(client, app.userId, dmText(textOf(settings, "deny")));
+    return void (await interaction.followUp({ content: `Denied: they got the denial message.${dmNote(sent)}`, flags: MessageFlags.Ephemeral }));
   }
-
-  if (action === "fok" || action === "fno") {
-    const qa = qaOf(app);
-    if (action === "fno") {
-      if (!(await move(id, "form_review", { status: "denied", ...decided }))) return void (await ephemeral(interaction, "Someone already decided this one."));
-      await interaction.update(formPost({ appId: id, userId: app.userId, userName, qa, checks: checksOf(app), decision: decision("Denied by", false) }));
-      const sent = await dm(client, app.userId, dmText(textOf(settings, "deny")));
-      return void (await interaction.followUp({ content: `Denied: they got the denial message.${dmNote(sent)}`, flags: MessageFlags.Ephemeral }));
-    }
-    if (app.status !== "form_review") return void (await ephemeral(interaction, "Someone already decided this one."));
-    await interaction.deferUpdate();
-    const member = await interaction.guild.members.fetch({ user: app.userId, force: true }).catch(() => null);
-    if (!member) return void (await interaction.followUp({ content: "They aren't in the server any more, so they can't get the QA role.", flags: MessageFlags.Ephemeral }));
-    try {
-      await member.roles.add(settings.roleId, `Lemonade QA application accepted by ${interaction.user.username}`);
-    } catch (error) {
-      logger.warn({ err: error, appId: id }, "lemonade moderator: couldn't give the QA role");
-      return void (await interaction.followUp({ content: "Couldn't give them the QA role. Check the bot's role is above it and it can manage roles, then press Accept again.", flags: MessageFlags.Ephemeral }));
-    }
-    if (!(await move(id, "form_review", { status: "accepted", ...decided }))) {
-      // Denied while the role was being given: take it back. A second Accept at the same time leaves it.
-      const latest = getStore().getApplication(id);
-      if (latest?.status !== "accepted") await member.roles.remove(settings.roleId, "Lemonade QA application was denied at the same time").catch(() => undefined);
-      return void (await interaction.followUp({ content: "Someone already decided this one.", flags: MessageFlags.Ephemeral }));
-    }
-    await interaction.editReply(formPost({ appId: id, userId: app.userId, userName, qa, checks: checksOf(app), decision: decision("Accepted by", true) }));
-    const welcome = await interaction.guild.channels.fetch(settings.welcomeChannelId).catch(() => null);
-    const welcomed = welcome?.isSendable()
-      ? await welcome
-          .send({ content: fillLemonadeModText(textOf(settings, "welcome"), app.userId).slice(0, 2000), allowedMentions: { users: [app.userId] } })
-          .then(() => true)
-          .catch(() => false)
-      : false;
-    const sent = await dm(client, app.userId, dmText(textOf(settings, "accept")));
-    await interaction.followUp({ content: `Accepted: they got the QA role${welcomed ? ` and a welcome in <#${settings.welcomeChannelId}>` : ", but the welcome couldn't be posted (check the welcome channel)"}.${dmNote(sent)}`, flags: MessageFlags.Ephemeral });
+  if (app.status !== "form_review") return void (await ephemeral(interaction, "Someone already decided this one."));
+  await interaction.deferUpdate();
+  const member = await interaction.guild.members.fetch({ user: app.userId, force: true }).catch(() => null);
+  if (!member) return void (await interaction.followUp({ content: "They aren't in the server any more, so they can't get the QA role.", flags: MessageFlags.Ephemeral }));
+  try {
+    await member.roles.add(settings.roleId, `Lemonade QA application accepted by ${interaction.user.username}`);
+  } catch (error) {
+    logger.warn({ err: error, appId: id }, "lemonade moderator: couldn't give the QA role");
+    return void (await interaction.followUp({ content: "Couldn't give them the QA role. Check the bot's role is above it and it can manage roles, then press Accept again.", flags: MessageFlags.Ephemeral }));
   }
+  if (!(await move(id, "form_review", { status: "accepted", ...decided }))) {
+    // Denied while the role was being given: take it back. A second Accept at the same time leaves it.
+    const latest = getStore().getApplication(id);
+    if (latest?.status !== "accepted") await member.roles.remove(settings.roleId, "Lemonade QA application was denied at the same time").catch(() => undefined);
+    return void (await interaction.followUp({ content: "Someone already decided this one.", flags: MessageFlags.Ephemeral }));
+  }
+  await interaction.editReply(formPost({ ...post, decision: decision("Accepted by", true) }));
+  const welcome = await interaction.guild.channels.fetch(settings.welcomeChannelId).catch(() => null);
+  const welcomed = welcome?.isSendable()
+    ? await welcome
+        .send({ content: fillLemonadeModText(textOf(settings, "welcome"), app.userId).slice(0, 2000), allowedMentions: { users: [app.userId] } })
+        .then(() => true)
+        .catch(() => false)
+    : false;
+  const sent = await dm(client, app.userId, dmText(textOf(settings, "accept")));
+  await interaction.followUp({ content: `Accepted: they got the QA role${welcomed ? ` and a welcome in <#${settings.welcomeChannelId}>` : ", but the welcome couldn't be posted (check the welcome channel)"}.${dmNote(sent)}`, flags: MessageFlags.Ephemeral });
 }

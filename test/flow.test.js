@@ -10,7 +10,7 @@ const ROLE = "400000000000000001";
 const WELCOME = "200000000000000004";
 const APPLICANT = "500000000000000001";
 
-const settingsRow = { open: true, guildId: GUILD, checksChannelId: "200000000000000002", formChannelId: "200000000000000003", roleId: ROLE, welcomeChannelId: WELCOME, staffRoleIds: [], questions: [...LEMONADE_MOD_DEFAULT_QUESTIONS] };
+const settingsRow = { guildId: GUILD, formChannelId: "200000000000000003", roleId: ROLE, welcomeChannelId: WELCOME, staffRoleIds: [], questions: [...LEMONADE_MOD_DEFAULT_QUESTIONS] };
 const appRow = { id: "a1", userId: APPLICANT, status: "form_review", checks: null, questions: ["Roblox Username:"], answers: ["sam"] };
 
 let store;
@@ -108,5 +108,95 @@ describe("Lemonade Moderator form review", () => {
 
   it("takes applications without a ticket category set", async () => {
     assert.deepEqual(missingSettings(await getLemonadeModSettings()), []);
+  });
+});
+
+describe("Lemonade Moderator applying", () => {
+  const NEW = "500000000000000002";
+  const REVIEW = "200000000000000003";
+
+  /** The applicant pressing a button in their DMs: what they were told and DMed, and what staff got. */
+  function applicant(customId, { messages = 1, dmFails = false } = {}) {
+    const told = [];
+    const dms = [];
+    const posts = [];
+    const say = async (payload) => void told.push(payload.content);
+    const interaction = {
+      customId,
+      deferred: false,
+      replied: false,
+      isButton: () => true,
+      user: { id: NEW, username: "newbie" },
+      deferReply: async () => void (interaction.deferred = true),
+      deferUpdate: async () => void (interaction.deferred = true),
+      editReply: async (payload) => (payload.content ? say(payload) : undefined),
+      followUp: say,
+    };
+    const guild = {
+      id: GUILD,
+      members: { fetch: async () => ({ joinedAt: new Date(), roles: { cache: new Map() } }) },
+      channels: { fetch: async (id) => (id === REVIEW ? { isSendable: () => true, send: async (payload) => (posts.push(payload), { id: "700000000000000001" }) } : null) },
+    };
+    const client = {
+      guilds: { cache: new Map([[GUILD, guild]]) },
+      users: {
+        fetch: async () => ({
+          send: async (payload) => {
+            if (dmFails) throw new Error("closed");
+            dms.push(JSON.stringify(payload));
+          },
+        }),
+      },
+      rest: { get: async () => ({ total_results: messages }) },
+    };
+    return { run: () => handleInteraction(client, interaction), told, dms, posts };
+  }
+
+  it("Apply goes straight to the first question, with nothing for staff yet", async () => {
+    const press = applicant("lmod:apply");
+    await press.run();
+    const app = store.latestApplication(NEW);
+    assert.equal(app.status, "form");
+    assert.deepEqual(app.answers, []);
+    assert.equal(press.dms.length, 1);
+    assert.ok(press.dms[0].includes("Roblox Username:"));
+    assert.equal(press.posts.length, 0);
+    const again = applicant("lmod:apply");
+    await again.run();
+    assert.ok(again.told[0].includes("already started"));
+  });
+
+  it("keeps the first question for later when the DM fails", async () => {
+    const press = applicant("lmod:apply", { dmFails: true });
+    await press.run();
+    assert.equal(store.latestApplication(NEW).answers, null);
+    assert.ok(press.told.at(-1).includes("Send me any message"));
+  });
+
+  it("Send application posts one review with the checks, even when they fail", async () => {
+    await store.createApplication({ id: "n1", userId: NEW, status: "form", questions: ["Roblox Username:"], answers: ["newbie"] });
+    const press = applicant("lmod:fsend:n1");
+    await press.run();
+    assert.equal(store.getApplication("n1").status, "form_review");
+    assert.equal(store.getApplication("n1").checks.passed, false);
+    assert.equal(press.posts.length, 1);
+    const json = JSON.stringify(press.posts[0]);
+    assert.ok(json.includes("Auto-checks: failed"));
+    assert.ok(json.includes("Messages in the server: 1 (needs 150+)"));
+    assert.ok(json.includes("lmod:fok:n1"));
+    assert.ok(!JSON.stringify(press.told).includes("failed"));
+  });
+
+  it("lets someone left waiting on the removed first review apply again, its buttons doing nothing", async () => {
+    await store.createApplication({ id: "old", userId: NEW, status: "checks" });
+    for (const id of ["lmod:cok:old", "lmod:cno:old"]) {
+      const { interaction, client } = setup(id);
+      await handleInteraction(client, interaction);
+      assert.ok(contents(interaction.reply).includes("This button doesn't do anything any more."));
+    }
+    assert.equal(store.getApplication("old").status, "checks");
+    const press = applicant("lmod:apply");
+    await press.run();
+    assert.equal(press.dms.length, 1);
   });
 });

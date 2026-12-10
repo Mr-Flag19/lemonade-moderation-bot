@@ -1,25 +1,25 @@
 /**
  * Lemonade Moderator: a Discord bot that takes QA applications for Lemonade
- * in one server (GUILD_ID). Someone DMs it, presses Apply, it runs the
- * auto-checks (messages in the whole server, time in it) and staff approve or
- * deny every attempt; approved people answer the form in DMs, staff review it,
- * and accepting it gives the QA role and a welcome. Set up in that server with
- * /config by anyone with Manage Server (config.js).
+ * in one server (GUILD_ID). Someone DMs it, presses Apply and answers the
+ * form in DMs; staff review it once, with the auto-checks (messages in the
+ * whole server, time in it) beside the answers, and accepting it gives the QA
+ * role and a welcome. Set up in that server with /config by anyone with Manage
+ * Server (config.js).
  * It also moderates that server: /timeout, /ban, /tempban,
  * /warn, /slowmode and /purge, with a case log (moderation.js).
  */
 
 /** Where an application is:
- *  checks       the auto-check post waits for staff
- *  form         approved: they're answering the form in DMs
+ *  form         they're answering the form in DMs
  *  form_review  the answers wait for staff
  *  accepted     given the QA role
- *  denied       denied at any step (they got the denial message)
- *  cancelled    they cancelled the form */
-export const LEMONADE_MOD_STATUSES = ["checks", "form", "form_review", "accepted", "denied", "cancelled"];
+ *  denied       staff denied it (they got the denial message)
+ *  cancelled    they cancelled the form
+ *  ("checks", waiting on the removed first review, can still be in old data: it doesn't block applying again.) */
+export const LEMONADE_MOD_STATUSES = ["form", "form_review", "accepted", "denied", "cancelled"];
 
 /** Statuses still in progress: only one of these per person at a time. */
-export const LEMONADE_MOD_ACTIVE = ["checks", "form", "form_review"];
+export const LEMONADE_MOD_ACTIVE = ["form", "form_review"];
 
 export const LEMONADE_MOD_LIMITS = {
   questions: 10,
@@ -51,14 +51,12 @@ export const LEMONADE_MOD_DEFAULT_TEXT = {
 
 /**
  * The settings, as the rest of the code reads them (settings.js):
- *   open              Off: DMs get "applications are closed" and Apply does nothing.
  *   guildId           The one server it works in (GUILD_ID).
- *   checksChannelId   Where every attempt's auto-check results go for staff to approve or deny.
  *   formChannelId     Where filled-in forms go for staff to accept or deny.
  *   roleId            The role an accepted applicant gets.
  *   welcomeChannelId
  *   staffRoleIds      Who can press the staff buttons (people with Manage Server always can).
- *   minMessages, minDays
+ *   minMessages, minDays   What the auto-checks look for. Shown to staff; they don't block anyone.
  *   reapplyDays       Days before someone denied can apply again (0: any time).
  *   questions
  *   introMessage, denyMessage, acceptMessage, welcomeMessage   Null: the default text (LEMONADE_MOD_DEFAULT_TEXT).
@@ -67,7 +65,7 @@ export const LEMONADE_MOD_DEFAULT_TEXT = {
  */
 
 /**
- * The auto-checks' results, saved on the application and shown to staff only:
+ * The auto-checks' results, saved on the application and shown to staff only (set when the application is sent):
  *   { at, inServer, messages (null when Discord's search couldn't count them), joinedAt,
  *     failures (why it failed, in plain words; empty when every check passed), passed }
  */
