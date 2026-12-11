@@ -33,6 +33,8 @@ function setup(customId, { onAddRole } = {}) {
     user: { id: "600000000000000001", username: "staff" },
     member: { permissions: { has: (p) => p === PermissionFlagsBits.ManageGuild }, roles: { cache: new Map() } },
     guild: {
+      name: "Lemonade",
+      iconURL: () => "https://cdn.example/icon.png",
       members: { fetch: mock.fn(async () => ({ roles: { add: addRole, remove: removeRole } })) },
       channels: { fetch: mock.fn(async (id) => (id === WELCOME ? { isSendable: () => true, send: welcomeSend } : null)), create: createChannel },
     },
@@ -66,7 +68,11 @@ describe("Lemonade Moderator form review", () => {
     assert.equal(createChannel.mock.callCount(), 0);
     assert.equal(welcomeSend.mock.calls[0].arguments[0].content, `Welcome to QA, <@${APPLICANT}>!`);
     assert.equal(dmSend.mock.callCount(), 1);
-    assert.ok(contents(interaction.followUp).includes(`Accepted: they got the QA role and a welcome in <#${WELCOME}>.`));
+    const dm = dmSend.mock.calls[0].arguments[0].embeds[0].toJSON();
+    assert.equal(dm.title, "✈️ Alert");
+    assert.ok(dm.description.includes("granted the **QA role in Lemonade!**"));
+    assert.equal(dm.footer.text, "Lemonade Staff • QA Alert");
+    assert.ok(contents(interaction.followUp).includes(`Accepted: They got QA, welcome them in <#${WELCOME}>.`));
   });
 
   it("a second Accept at the same time leaves the role, but an Accept that lost to a Deny takes it back", async () => {

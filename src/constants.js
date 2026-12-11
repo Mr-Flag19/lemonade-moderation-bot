@@ -45,7 +45,7 @@ export const LEMONADE_MOD_DEFAULT_QUESTIONS = [
 export const LEMONADE_MOD_DEFAULT_TEXT = {
   intro: "Hi! Would you like to apply for **Lemonade QA**? Press the button below to start.",
   deny: "Thanks for applying for Lemonade QA. Unfortunately your application wasn't accepted this time.",
-  accept: "Welcome to Lemonade QA! You've been given the QA role.",
+  accept: "📈 You have been granted the **QA role in Lemonade!**\n\nWe're thrilled to have you on board. Say hi in the welcome channel and have a look around.",
   welcome: "Welcome to QA, {user}!",
 };
 

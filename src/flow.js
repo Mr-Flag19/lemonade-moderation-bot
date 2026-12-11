@@ -17,7 +17,7 @@ import { logger } from "./logger.js";
 import { clearOldCancelButtons } from "./dm-stale-buttons.js";
 import { getStore } from "./store.js";
 import { runChecks } from "./checks.js";
-import { answersFile, confirmMessage, dmText, formPost, introMessage, questionMessage } from "./messages.js";
+import { acceptDm, answersFile, confirmMessage, dmText, formPost, introMessage, questionMessage } from "./messages.js";
 import { getLemonadeModSettings, missingSettings, textOf } from "./settings.js";
 
 const DAY_MS = 86_400_000;
@@ -297,6 +297,6 @@ async function staffButton(client, interaction, action, id) {
         .then(() => true)
         .catch(() => false)
     : false;
-  const sent = await dm(client, app.userId, dmText(textOf(settings, "accept")));
-  await interaction.followUp({ content: `Accepted: they got the QA role${welcomed ? ` and a welcome in <#${settings.welcomeChannelId}>` : ", but the welcome couldn't be posted (check the welcome channel)"}.${dmNote(sent)}`, flags: MessageFlags.Ephemeral });
+  const sent = await dm(client, app.userId, acceptDm(textOf(settings, "accept"), interaction.guild));
+  await interaction.followUp({ content: `Accepted: They got QA, ${welcomed ? `welcome them in <#${settings.welcomeChannelId}>` : "but the welcome couldn't be posted (check the welcome channel)"}.${dmNote(sent)}`, flags: MessageFlags.Ephemeral });
 }
