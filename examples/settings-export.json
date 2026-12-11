@@ -4,8 +4,6 @@
   "exportedAt": "2026-12-05T01:30:00.000Z",
   "serverId": null,
   "settings": {
-    "open": true,
-    "checksChannelId": null,
     "formChannelId": null,
     "roleId": null,
     "welcomeChannelId": null,
@@ -25,6 +23,7 @@
     "denyMessage": null,
     "acceptMessage": null,
     "welcomeMessage": null,
-    "logChannelId": null
+    "logChannelId": null,
+    "allowSelfPunish": false
   }
 }

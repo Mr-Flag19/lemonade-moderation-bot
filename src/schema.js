@@ -15,9 +15,7 @@ const text = z
 
 /** Lemonade Moderator's settings (/config in the set server). It also checks the channels and roles are in the set server. */
 export const lemonadeModSettingsSchema = z.object({
-  open: z.boolean(),
   guildId: id,
-  checksChannelId: id,
   formChannelId: id,
   roleId: id,
   welcomeChannelId: id,
@@ -37,4 +35,5 @@ export const lemonadeModSettingsSchema = z.object({
   acceptMessage: text,
   welcomeMessage: text,
   logChannelId: id,
+  allowSelfPunish: z.boolean(),
 });

@@ -24,9 +24,7 @@ import { dataFile } from "./env.js";
 
 /** The settings a new store starts with (guildId is set from GUILD_ID). */
 export const DEFAULT_SETTINGS = {
-  open: true,
   guildId: null,
-  checksChannelId: null,
   formChannelId: null,
   roleId: null,
   welcomeChannelId: null,
@@ -40,6 +38,7 @@ export const DEFAULT_SETTINGS = {
   acceptMessage: null,
   welcomeMessage: null,
   logChannelId: null,
+  allowSelfPunish: false,
 };
 
 const empty = () => ({ version: 1, settings: null, applications: {}, cases: {}, caseCounters: {}, timers: {} });
@@ -182,7 +181,7 @@ export function createStore(file) {
     async createApplication(input) {
       if (data.applications[input.id]) throw new Error(`application ${input.id} already exists`);
       const now = stamp();
-      const row = { id: input.id, userId: input.userId, status: input.status, checks: input.checks ?? null, answers: input.answers ?? null, questions: input.questions ?? null, checksMessageId: input.checksMessageId ?? null, formMessageId: input.formMessageId ?? null, decidedBy: input.decidedBy ?? null, decidedAt: input.decidedAt ?? null, createdAt: now, updatedAt: now };
+      const row = { id: input.id, userId: input.userId, status: input.status, checks: input.checks ?? null, answers: input.answers ?? null, questions: input.questions ?? null, formMessageId: input.formMessageId ?? null, decidedBy: input.decidedBy ?? null, decidedAt: input.decidedAt ?? null, createdAt: now, updatedAt: now };
       await insert("applications", row.id, row);
       return copy(row);
     },

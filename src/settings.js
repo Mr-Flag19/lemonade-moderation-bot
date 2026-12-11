@@ -13,9 +13,7 @@ export async function getLemonadeModSettings() {
   const row = getStore().getSettings();
   const questions = strings(row?.questions);
   return {
-    open: row?.open ?? true,
     guildId: configuredGuildId(),
-    checksChannelId: row?.checksChannelId ?? null,
     formChannelId: row?.formChannelId ?? null,
     roleId: row?.roleId ?? null,
     welcomeChannelId: row?.welcomeChannelId ?? null,
@@ -29,6 +27,7 @@ export async function getLemonadeModSettings() {
     acceptMessage: row?.acceptMessage ?? null,
     welcomeMessage: row?.welcomeMessage ?? null,
     logChannelId: row?.logChannelId ?? null,
+    allowSelfPunish: row?.allowSelfPunish ?? false,
   };
 }
 
@@ -54,7 +53,6 @@ export function textOf(settings, key) {
 export function missingSettings(settings) {
   const needed = [
     ["Server", settings.guildId],
-    ["Checks channel", settings.checksChannelId],
     ["Form review channel", settings.formChannelId],
     ["QA role", settings.roleId],
     ["Welcome channel", settings.welcomeChannelId],
@@ -70,13 +68,12 @@ export function missingSettings(settings) {
 export function checkSettingsIds(input, saved, guild) {
   const text = [ChannelType.GuildText, ChannelType.GuildAnnouncement];
   const fields = [
-    ["checksChannelId", "Checks channel", text],
     ["formChannelId", "Form review channel", text],
     ["welcomeChannelId", "Welcome channel", text],
     ["roleId", "QA role", "role"],
     ["logChannelId", "Log channel", text],
   ];
-  // "Checks channel" becomes "checks channel", but "QA role" keeps its capitals.
+  // "Log channel" becomes "log channel", but "QA role" keeps its capitals.
   const lower = (label) => label.replace(/^[A-Z](?=[a-z])/, (first) => first.toLowerCase());
   const sameServer = input.guildId === saved.guildId;
   for (const [key, label, kind] of fields) {

@@ -6,7 +6,7 @@ import { lemonadeModSettingsSchema } from "../src/schema.js";
 import { LEMONADE_MOD_DEFAULT_QUESTIONS } from "../src/constants.js";
 import { evaluateChecks } from "../src/checks.js";
 import { applyBlocker, isLemonadeModStaff } from "../src/flow.js";
-import { answerFields, answersFile, checksPost, formPost } from "../src/messages.js";
+import { answerFields, answersFile, formPost } from "../src/messages.js";
 import { checkSettingsIds } from "../src/settings.js";
 
 const now = new Date("2026-11-27T12:00:00Z");
@@ -31,20 +31,19 @@ describe("Lemonade Moderator auto-checks", () => {
   });
 });
 
-describe("Lemonade Moderator check post", () => {
-  it("shows why it failed to staff and takes the buttons away once decided", () => {
-    const checks = evaluateChecks({ ...base, messages: 10 });
-    const post = checksPost({ appId: "a1", userId: "500000000000000001", userName: "sam", checks, minMessages: 150, minDays: 14 });
-    const json = JSON.stringify(post);
-    assert.ok(json.includes("Only 10 messages"));
-    assert.ok(json.includes("lmod:cok:a1"));
-    const decided = checksPost({ appId: "a1", userId: "500000000000000001", userName: "sam", checks, minMessages: 150, minDays: 14, decision: { label: "Denied by", by: "1", good: false } });
-    assert.deepEqual(decided.components, []);
+describe("Lemonade Moderator review post", () => {
+  it("shows staff the checks with the answers and takes the buttons away once decided", () => {
+    const input = { appId: "a1", userId: "500000000000000001", userName: "sam", qa: [{ question: "Roblox Username:", answer: "sam" }], checks: evaluateChecks({ ...base, messages: 10 }), minMessages: 150, minDays: 14 };
+    const json = JSON.stringify(formPost(input));
+    assert.ok(json.includes("Auto-checks: failed"));
+    assert.ok(json.includes("Messages in the server: 10 (needs 150+)"));
+    assert.ok(json.includes("lmod:fok:a1"));
+    assert.deepEqual(formPost({ ...input, decision: { label: "Denied by", by: "1", good: false } }).components, []);
   });
 
   it("fits ten long answers in one embed under Discord's 6000, with the full answers in a file", () => {
     const qa = Array.from({ length: 10 }, (_, i) => ({ question: `${"Q".repeat(290)} ${i}`, answer: "a".repeat(1000) }));
-    const post = formPost({ appId: "a1", userId: "500000000000000001", userName: "sam", qa, checks: evaluateChecks({ ...base, messages: 1 }), decision: { label: "Accepted by", by: "1", good: true } });
+    const post = formPost({ appId: "a1", userId: "500000000000000001", userName: "sam", qa, checks: evaluateChecks({ ...base, messages: 1 }), minMessages: 150, minDays: 14, decision: { label: "Accepted by", by: "1", good: true } });
     const embed = post.embeds[0].toJSON();
     const total = (embed.title ?? "").length + (embed.description ?? "").length + (embed.fields ?? []).reduce((n, f) => n + f.name.length + f.value.length, 0);
     assert.ok(total <= 6000, `total ${total}`);
@@ -61,7 +60,8 @@ describe("Lemonade Moderator apply rules", () => {
 
   it("lets a first-timer apply, but not twice at once or while in QA", () => {
     assert.equal(applyBlocker({ latest: null, hasRole: false, reapplyDays: 30, now }), null);
-    for (const status of ["checks", "form", "form_review"]) assert.match(applyBlocker({ latest: app(status), hasRole: false, reapplyDays: 30, now }), /in progress/);
+    assert.match(applyBlocker({ latest: app("form"), hasRole: false, reapplyDays: 30, now }), /already started/);
+    assert.match(applyBlocker({ latest: app("form_review"), hasRole: false, reapplyDays: 30, now }), /with staff/);
     assert.match(applyBlocker({ latest: app("accepted"), hasRole: true, reapplyDays: 30, now }), /already in Lemonade QA/);
     // Removed for being inactive: the role's gone, so they can apply again.
     assert.equal(applyBlocker({ latest: app("accepted"), hasRole: false, reapplyDays: 30, now }), null);
@@ -84,9 +84,7 @@ describe("Lemonade Moderator apply rules", () => {
 
 describe("Lemonade Moderator settings on the server", () => {
   const valid = {
-    open: true,
     guildId: "100000000000000001",
-    checksChannelId: "200000000000000002",
     formChannelId: "200000000000000003",
     roleId: "400000000000000001",
     welcomeChannelId: "200000000000000004",
@@ -100,10 +98,11 @@ describe("Lemonade Moderator settings on the server", () => {
     acceptMessage: null,
     welcomeMessage: "Welcome {user}",
     logChannelId: "200000000000000004",
+    allowSelfPunish: false,
   };
 
   it("refuses bad input and treats empty messages as the default", () => {
-    for (const bad of [{ guildId: "abc" }, { minMessages: -1 }, { questions: [] }, { questions: Array(11).fill("q") }, { denyMessage: "x".repeat(2001) }, { staffRoleIds: ["nope"] }, { open: "yes" }, { logChannelId: "abc" }]) {
+    for (const bad of [{ guildId: "abc" }, { minMessages: -1 }, { questions: [] }, { questions: Array(11).fill("q") }, { denyMessage: "x".repeat(2001) }, { staffRoleIds: ["nope"] }, { logChannelId: "abc" }]) {
       assert.equal(lemonadeModSettingsSchema.safeParse({ ...valid, ...bad }).success, false, JSON.stringify(bad));
     }
     assert.equal(lemonadeModSettingsSchema.parse(valid).introMessage, null);
@@ -119,12 +118,12 @@ describe("Lemonade Moderator settings on the server", () => {
     ]),
     roles: new Set(["400000000000000001", "400000000000000002"]),
   };
-  const empty = { guildId: null, checksChannelId: null, formChannelId: null, roleId: null, welcomeChannelId: null, logChannelId: null, staffRoleIds: [] };
+  const empty = { guildId: null, formChannelId: null, roleId: null, welcomeChannelId: null, logChannelId: null, staffRoleIds: [], allowSelfPunish: false };
 
   it("only takes channels and roles from the set server, of the right kind", () => {
     const input = lemonadeModSettingsSchema.parse(valid);
     assert.equal(checkSettingsIds(input, empty, guild), null);
-    assert.match(checkSettingsIds({ ...input, checksChannelId: "999999999999999999" }, empty, guild), /checks channel isn't a text channel/);
+    assert.match(checkSettingsIds({ ...input, formChannelId: "999999999999999999" }, empty, guild), /form review channel isn't a text channel/);
     assert.match(checkSettingsIds({ ...input, staffRoleIds: ["999999999999999999"] }, empty, guild), /staff role/);
     assert.match(checkSettingsIds({ ...input, logChannelId: "300000000000000001" }, empty, guild), /log channel isn't a text channel/);
     // Short names stay in capitals ("QA", not "qa").
@@ -133,7 +132,7 @@ describe("Lemonade Moderator settings on the server", () => {
 
   it("lets the server be set before the bot is added, but no new channels until it is", () => {
     const input = lemonadeModSettingsSchema.parse(valid);
-    const onlyServer = { ...input, checksChannelId: null, formChannelId: null, roleId: null, welcomeChannelId: null, logChannelId: null, staffRoleIds: [] };
+    const onlyServer = { ...input, formChannelId: null, roleId: null, welcomeChannelId: null, logChannelId: null, staffRoleIds: [], allowSelfPunish: false };
     assert.equal(checkSettingsIds(onlyServer, empty, null), null);
     assert.match(checkSettingsIds(input, empty, null), /Add the bot to the server first/);
     assert.equal(checkSettingsIds({ ...onlyServer, staffRoleIds: ["400000000000000001"] }, empty, null), "Add the bot to the server first, then pick the staff roles.");

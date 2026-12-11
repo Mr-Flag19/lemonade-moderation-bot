@@ -9,9 +9,7 @@ import { handleConfigInteraction } from "../src/config.js";
 import { MODERATION_COMMAND_NAMES } from "../src/moderation-text.js";
 
 const settings = {
-  open: true,
   guildId: GUILD,
-  checksChannelId: "200000000000000001",
   formChannelId: "200000000000000002",
   roleId: "400000000000000001",
   welcomeChannelId: "200000000000000003",
@@ -25,6 +23,7 @@ const settings = {
   acceptMessage: null,
   welcomeMessage: null,
   logChannelId: "200000000000000004",
+  allowSelfPunish: false,
 };
 
 const form = (text, picked = {}) => ({ text: (id) => text[id] ?? "", picked: (id) => picked[id] ?? [] });
@@ -36,18 +35,15 @@ describe("/config command and panel", () => {
     assert.equal(MODERATION_COMMAND_NAMES.has("config"), false);
   });
 
-  it("shows every section with its Edit button, and Close applications while they're open", () => {
+  it("shows every section with its Edit button, and no way to close applications", () => {
     const json = JSON.stringify(configPanel(settings).toJSON());
     for (const section of CONFIG_SECTIONS) assert.ok(json.includes(`lmod:cfg-edit:${section}`), section);
-    assert.ok(json.includes("lmod:cfg-close"));
     assert.ok(json.includes("lmod:cfg-export"));
     assert.ok(json.includes("lmod:cfg-import"));
-    assert.ok(json.includes("<#200000000000000001>"));
+    assert.ok(json.includes("<#200000000000000002>"));
     assert.ok(json.includes('\\"Not this time.\\"'));
-    assert.ok(!json.includes("lmod:cfg-open"));
-    const closed = JSON.stringify(configPanel({ ...settings, open: false, checksChannelId: null }).toJSON());
-    assert.ok(closed.includes("lmod:cfg-open"));
-    assert.ok(closed.includes("until these are set: Checks channel."));
+    assert.ok(!/cfg-open|cfg-close|Checks channel/.test(json));
+    assert.ok(JSON.stringify(configPanel({ ...settings, formChannelId: null }).toJSON()).includes("until these are set: Form review channel."));
   });
 
   it("stays under Discord's 4000 characters of text with the longest settings", () => {
@@ -70,17 +66,18 @@ describe("/config command and panel", () => {
       assert.ok(modal.title.length <= 45);
     }
     const apps = JSON.stringify(sectionModal("applications", settings).toJSON());
-    assert.ok(apps.includes('"id":"200000000000000001"'));
+    assert.ok(apps.includes('"id":"200000000000000002"'));
     assert.ok(JSON.stringify(sectionModal("questions", settings).toJSON()).includes("Roblox Username:\\nHow old are you?"));
   });
 });
 
 describe("/config forms", () => {
   it("reads each section's form", () => {
-    assert.deepEqual(readSection("applications", form({}, { checks: ["200000000000000009"], staff: ["400000000000000001", "400000000000000002"] })), { checksChannelId: "200000000000000009", formChannelId: null, welcomeChannelId: null, roleId: null, staffRoleIds: ["400000000000000001", "400000000000000002"] });
+    assert.deepEqual(readSection("applications", form({}, { form: ["200000000000000009"], staff: ["400000000000000001", "400000000000000002"] })), { formChannelId: "200000000000000009", welcomeChannelId: null, roleId: null, staffRoleIds: ["400000000000000001", "400000000000000002"] });
     assert.deepEqual(readSection("requirements", form({ messages: "200", days: " 7 ", reapply: "0" })), { minMessages: 200, minDays: 7, reapplyDays: 0 });
     assert.deepEqual(readSection("questions", form({ questions: "One?\n\n  Two?  \n" })), { questions: ["One?", "Two?"] });
-    assert.deepEqual(readSection("moderation", form({}, { log: ["200000000000000004"] })), { logChannelId: "200000000000000004" });
+    assert.deepEqual(readSection("moderation", form({}, { log: ["200000000000000004"], self: ["on"] })), { logChannelId: "200000000000000004", allowSelfPunish: true });
+    assert.deepEqual(readSection("moderation", form({}, { self: ["off"] })), { logChannelId: null, allowSelfPunish: false });
   });
 
   it("refuses what isn't a whole number, and settings the schema refuses", () => {
@@ -106,7 +103,7 @@ describe("/config export and import", () => {
 
   it("refuses files that aren't its exports, or whose settings are invalid", () => {
     assert.match(readSettingsFile("not json", settings), /isn't valid JSON/);
-    assert.match(readSettingsFile(JSON.stringify({ open: true }), settings), /isn't a Lemonade Moderator settings file/);
+    assert.match(readSettingsFile(JSON.stringify({ minDays: 1 }), settings), /isn't a Lemonade Moderator settings file/);
     assert.equal(readSettingsFile(JSON.stringify({ format: "lemonade-moderator-settings", settings: [] }), settings), "That file has no settings in it.");
     assert.equal(readSettingsFile(JSON.stringify({ format: "lemonade-moderator-settings", settings: { minMessages: "lots" } }), settings), "The minMessages setting isn't valid.");
   });
@@ -120,10 +117,19 @@ describe("/config export and import", () => {
     assert.deepEqual(readSettingsFile(old, settings), settings);
   });
 
+  it("shows and keeps the self-punishment setting", () => {
+    const on = { ...settings, allowSelfPunish: true };
+    assert.ok(JSON.stringify(configPanel(on).toJSON()).includes("Self-punishment (for testing): **On**"));
+    assert.ok(JSON.stringify(configPanel(settings).toJSON()).includes("Self-punishment (for testing): Off"));
+    const options = JSON.stringify(sectionModal("moderation", on).toJSON());
+    assert.match(options, /"value":"on","default":true/);
+    assert.deepEqual(readSettingsFile(exportSettings(on, new Date()), settings), on);
+  });
+
   it("imports the example export (examples/settings-export.json)", () => {
     const text = readFileSync(new URL("../examples/settings-export.json", import.meta.url), "utf8");
     const imported = readSettingsFile(text, { ...settings, guildId: "1324506639289548840" });
-    assertMatch(imported, { guildId: "1324506639289548840", checksChannelId: null, reapplyDays: 1, logChannelId: null, staffRoleIds: [], questions: [...LEMONADE_MOD_DEFAULT_QUESTIONS] });
+    assertMatch(imported, { guildId: "1324506639289548840", formChannelId: null, reapplyDays: 1, logChannelId: null, staffRoleIds: [], questions: [...LEMONADE_MOD_DEFAULT_QUESTIONS] });
   });
 });
 
@@ -215,7 +221,7 @@ describe("/config handler", () => {
   });
 
   it("refuses anyone without Manage Server on every button and form, saving nothing", async () => {
-    for (const [kind, customId] of [["command", ""], ["button", "lmod:cfg-close"], ["button", "lmod:cfg-export"], ["modal", "lmod:cfg-save:requirements"]]) {
+    for (const [kind, customId] of [["command", ""], ["button", "lmod:cfg-import"], ["button", "lmod:cfg-export"], ["modal", "lmod:cfg-save:requirements"]]) {
       const { interaction, calls } = fakeInteraction(kind, { customId, manageGuild: false, fields: { getTextInputValue: () => "1" } });
       await handleConfigInteraction(interaction);
       assert.ok(JSON.stringify([...calls.reply, ...calls.followUp]).includes("You need the Manage Server permission"), customId);
@@ -230,13 +236,11 @@ describe("/config handler", () => {
     assert.ok(JSON.stringify(calls.reply).includes("I'm not set up for this server."));
   });
 
-  it("closes applications and updates the panel", async () => {
+  it("saves nothing for an old panel's Close applications button", async () => {
     const { interaction, calls } = fakeInteraction("button", { customId: "lmod:cfg-close" });
     await handleConfigInteraction(interaction);
-    assert.equal(saved.length, 1);
-    assert.equal(saved[0].open, false);
-    assert.equal(store.getSettings().open, false);
-    assert.ok(JSON.stringify(calls.editReply[0]).includes("lmod:cfg-open"));
+    assert.ok(JSON.stringify(calls.reply).includes("This button doesn't do anything any more."));
+    assert.equal(saved.length, 0);
   });
 
   it("refuses a channel or role that isn't in the server, saving nothing", async () => {
@@ -257,7 +261,7 @@ describe("/config handler", () => {
     const file = exported.calls.reply[0].files[0];
     assert.equal(file.name, "lemonade-moderator-settings.json");
 
-    await store.putSettings({ ...settings, minMessages: 1, open: false });
+    await store.putSettings({ ...settings, minMessages: 1 });
     saved.length = 0;
     globalThis.fetch = mock.fn(async () => new Response(file.attachment.toString()));
     const imported = fakeInteraction("modal", { customId: "lmod:cfg-import-submit", fields: uploadFields("lemonade-moderator-settings.json") });
@@ -267,26 +271,26 @@ describe("/config handler", () => {
   });
 
   it("refuses an import from another server's ids, saving nothing", async () => {
-    const other = exportSettings({ ...settings, checksChannelId: "299999999999999999" }, new Date());
+    const other = exportSettings({ ...settings, formChannelId: "299999999999999999" }, new Date());
     globalThis.fetch = mock.fn(async () => new Response(other));
     const { interaction, calls } = fakeInteraction("modal", { customId: "lmod:cfg-import-submit", fields: uploadFields("other.json") });
     await handleConfigInteraction(interaction);
-    assert.ok(JSON.stringify(calls.followUp).includes("Nothing was saved: The checks channel isn't a text channel in the set server."));
+    assert.ok(JSON.stringify(calls.followUp).includes("Nothing was saved: The form review channel isn't a text channel in the set server."));
     assert.equal(saved.length, 0);
   });
 
   it("checks every id again when the saved ones were picked in another server (GUILD_ID changed)", async () => {
-    await store.putSettings({ ...settings, guildId: "100000000000000099", checksChannelId: "299999999999999999" });
+    await store.putSettings({ ...settings, guildId: "100000000000000099", formChannelId: "299999999999999999" });
     saved.length = 0;
-    const { interaction, calls } = fakeInteraction("button", { customId: "lmod:cfg-close" });
+    const { interaction, calls } = fakeInteraction("modal", { customId: "lmod:cfg-save:moderation", fields: { getField: () => ({ values: [] }), getTextInputValue: () => "" } });
     await handleConfigInteraction(interaction);
-    assert.ok(JSON.stringify(calls.followUp).includes("Nothing was saved: The checks channel isn't a text channel in the set server."));
+    assert.ok(JSON.stringify(calls.followUp).includes("Nothing was saved: The form review channel isn't a text channel in the set server."));
     assert.equal(saved.length, 0);
   });
 
   it("only lets someone with Manage Roles pick a QA role below theirs, never a moderator role", async () => {
     const pick = async (role, manageRoles = true) => {
-      const values = { checks: [settings.checksChannelId], form: [settings.formChannelId], welcome: [settings.welcomeChannelId], staff: settings.staffRoleIds, role: [role] };
+      const values = { form: [settings.formChannelId], welcome: [settings.welcomeChannelId], staff: settings.staffRoleIds, role: [role] };
       const { interaction, calls } = fakeInteraction("modal", { customId: "lmod:cfg-save:applications", manageRoles, fields: { getField: (id) => ({ values: values[id] ?? [] }), getTextInputValue: () => "" } });
       await handleConfigInteraction(interaction);
       return JSON.stringify(calls.followUp);

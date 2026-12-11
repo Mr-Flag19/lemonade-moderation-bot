@@ -43,10 +43,11 @@ describe("Lemonade Moderator durations", () => {
 
 describe("Lemonade Moderator who can be punished", () => {
   const base = { targetId: "2", moderatorId: "1", botId: "9", ownerId: "8", targetTop: 5, moderatorTop: 10 };
-  it("refuses the bot, the owner and anyone at or above their top role", () => {
+  it("refuses themselves, the bot, the owner and anyone at or above their top role", () => {
     assert.equal(moderationBlocker(base), null);
-    // Temporary, for testing: yourself is allowed, whatever your role.
-    assert.equal(moderationBlocker({ ...base, targetId: "1", targetTop: 10 }), null);
+    assert.match(moderationBlocker({ ...base, targetId: "1" }), /yourself/);
+    // Turned on in /config for testing: yourself is allowed, whatever your role.
+    assert.equal(moderationBlocker({ ...base, targetId: "1", targetTop: 10, allowSelf: true }), null);
     assert.match(moderationBlocker({ ...base, targetId: "9" }), /myself/);
     assert.match(moderationBlocker({ ...base, targetId: "8" }), /server owner/);
     assert.match(moderationBlocker({ ...base, targetTop: 10 }), /equal to or higher/);
@@ -142,8 +143,9 @@ describe("Lemonade Moderator Reason change", () => {
 });
 
 /** Runs /warn, /timeout or /ban with fakes: the reply, and what happened in what order. */
-async function punish(commandName, { options = {}, targetId = USER, dmFails = false, banFails = false } = {}) {
-  memoryStore();
+async function punish(commandName, { options = {}, targetId = USER, dmFails = false, banFails = false, allowSelfPunish = false } = {}) {
+  const store = memoryStore();
+  await store.putSettings({ allowSelfPunish });
   const events = [];
   let dm;
   let reply;
@@ -274,17 +276,26 @@ describe("Lemonade Moderator /ban and /tempban", () => {
   });
 });
 
-describe("Lemonade Moderator testing on yourself (temporary)", () => {
+describe("Lemonade Moderator self-punishment setting", () => {
   const self = "600000000000000001";
+  const on = { targetId: self, allowSelfPunish: true };
 
-  it("allows a warn, timeout or temporary ban", async () => {
-    assert.deepEqual((await punish("warn", { targetId: self })).events, ["dm"]);
-    assert.deepEqual((await punish("timeout", { targetId: self, options: { duration: "1m" } })).events, ["timeout", "dm"]);
-    assert.deepEqual((await punish("tempban", { targetId: self, options: { duration: "1m" } })).events, ["dm", "ban"]);
+  it("refuses every punishment on yourself while it's off", async () => {
+    for (const [command, options] of [["warn", {}], ["timeout", { duration: "1m" }], ["ban", {}], ["tempban", { duration: "1m" }]]) {
+      const { reply, events } = await punish(command, { targetId: self, options });
+      assert.deepEqual(events, [], command);
+      assert.ok(reply.includes("You can't punish yourself."), command);
+    }
   });
 
-  it("refuses a permanent ban", async () => {
-    const { reply, events } = await punish("ban", { targetId: self });
+  it("allows a warn, timeout or temporary ban while it's on", async () => {
+    assert.deepEqual((await punish("warn", on)).events, ["dm"]);
+    assert.deepEqual((await punish("timeout", { ...on, options: { duration: "1m" } })).events, ["timeout", "dm"]);
+    assert.deepEqual((await punish("tempban", { ...on, options: { duration: "1m" } })).events, ["dm", "ban"]);
+  });
+
+  it("still refuses a permanent ban while it's on", async () => {
+    const { reply, events } = await punish("ban", on);
     assert.deepEqual(events, []);
     assert.ok(reply.includes("You can't permanently ban yourself."));
   });

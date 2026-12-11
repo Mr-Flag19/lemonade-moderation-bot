@@ -2,7 +2,7 @@
  * Lemonade Moderator's /config, in the set server only, for people with
  * Manage Server (checked on every button and form, not only by Discord's
  * command permissions, which a server can change): a private panel with
- * every setting, an Edit form per section, Open/Close applications, Export
+ * every setting, an Edit form per section, Export
  * (the settings as a JSON file) and Import (that file back, all at once).
  * Every change is checked against the settings schema and the server, and saved at once (a
  * newly picked QA role also needs Manage Roles, a role below theirs
@@ -95,11 +95,7 @@ async function run(interaction) {
   const action = `${prefix}:${name}`;
   const { settings, guild, member } = await allowed(interaction);
   if (interaction.isButton()) {
-    if (action === CONFIG_IDS.open || action === CONFIG_IDS.close) {
-      await interaction.deferUpdate();
-      const saved = await update(guild, member, (current) => mergeSettings(current, { open: action === CONFIG_IDS.open }));
-      await interaction.editReply(panelMessage(saved));
-    } else if (action === CONFIG_IDS.edit && isConfigSection(section)) await interaction.showModal(sectionModal(section, settings));
+    if (action === CONFIG_IDS.edit && isConfigSection(section)) await interaction.showModal(sectionModal(section, settings));
     else if (action === CONFIG_IDS.export) {
       await interaction.reply({
         content: "Here are the settings as they are now. Import this file with /config to put them back.",
