@@ -119,6 +119,15 @@ export function formPost(input) {
   };
 }
 
+/** The DM an accepted applicant gets: an alert with the server's icon, the accept text from /config as its body. */
+export function acceptDm(text, guild) {
+  const name = guild?.name ?? "Lemonade";
+  const embed = new EmbedBuilder().setColor(LMOD_COLORS.brand).setTitle("✈️ Alert").setDescription(cut(text, 4000)).setFooter({ text: `${name} Staff • QA Alert` });
+  const icon = guild?.iconURL?.({ size: 256 });
+  if (icon) embed.setThumbnail(icon);
+  return { embeds: [embed], allowedMentions: NO_PINGS };
+}
+
 /** A plain message from the bot in their DMs. */
 export function dmText(text) {
   return { embeds: [new EmbedBuilder().setColor(LMOD_COLORS.brand).setTitle("Lemonade QA").setDescription(cut(text, 4000))], allowedMentions: NO_PINGS };
