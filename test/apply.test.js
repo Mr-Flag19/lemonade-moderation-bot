@@ -179,9 +179,7 @@ describe("Lemonade Moderator apply message", () => {
     const embed = payload.embeds[0].toJSON();
     assert.equal(embed.color, YELLOW);
     assert.equal(embed.description, LEMONADE_MOD_TEXT.panel);
-    assert.match(embed.description, /you'll be given a link to start your application/);
-    assert.match(embed.description, /^Applications for \*\* <:Lemonade:1515133940321616005>  QA Insider\*\* are open!/);
-    assert.match(embed.description, /Every application is reviewed by the Admin team\./);
+    assert.equal(embed.description, "Applications for  <:Lemonade:1515133940321616005>  QA Insider are open!\n\nApply below, you'll be given a link to start your application. The questions are answered in your DMs, so make sure direct messages from server members are turned on.\n\nEvery application is reviewed by the admin team.");
     assert.doesNotMatch(embed.description, /\b(I|I'll|me)\b/);
     assert.equal(embed.footer.text, `${TEAM_NAME} • QA Applications`);
     const button = payload.components[0].toJSON().components[0];
