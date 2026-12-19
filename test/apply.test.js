@@ -4,7 +4,7 @@ import { MessageFlags } from "discord.js";
 import { GUILD, memoryStore } from "./helpers.js";
 import { LEMONADE_MOD_QUESTIONS, LEMONADE_MOD_TEXT } from "../src/constants.js";
 import { ensureApplyPanel, handleDm, handleInteraction } from "../src/flow.js";
-import { TEAM_NAME, LMOD_COLORS } from "../src/messages.js";
+import { APPLY_FOOTER, LMOD_COLORS } from "../src/messages.js";
 import { APPLY_CHANNEL_ID, getLemonadeModSettings } from "../src/settings.js";
 
 const APPLICANT = "500000000000000001";
@@ -171,7 +171,7 @@ describe("Lemonade Moderator apply message", () => {
     return { channel, sent, client: { channels: { fetch: mock.fn(async () => channel) } } };
   };
 
-  it("posts it in the apply channel the first time, from the administration team, with an Apply now button", async () => {
+  it("posts it in the apply channel the first time, with the review note in its footer and an Apply now button", async () => {
     const { client, channel, sent } = fakeChannel();
     assert.equal(await ensureApplyPanel(client), sent);
     assert.equal(channel.send.mock.callCount(), 1);
@@ -179,9 +179,10 @@ describe("Lemonade Moderator apply message", () => {
     const embed = payload.embeds[0].toJSON();
     assert.equal(embed.color, YELLOW);
     assert.equal(embed.description, LEMONADE_MOD_TEXT.panel);
-    assert.equal(embed.description, "Applications for  <:Lemonade:1515133940321616005>  QA Insider are open!\n\nApply below, you'll be given a link to start your application. The questions are answered in your DMs, so make sure direct messages from server members are turned on.\n\nEvery application is reviewed by the admin team.");
+    assert.equal(embed.description, "Applications for  <:Lemonade:1515133940321616005>  QA Insider are open!\n\nApply below, you'll be given a link to start your application. The questions are answered in your DMs, so make sure direct messages from server members are turned on.");
     assert.doesNotMatch(embed.description, /\b(I|I'll|me)\b/);
-    assert.equal(embed.footer.text, `${TEAM_NAME} • QA Applications`);
+    assert.equal(embed.footer.text, "Applications are reviewed by Admins • QA Application");
+    assert.equal(embed.footer.text, APPLY_FOOTER);
     const button = payload.components[0].toJSON().components[0];
     assert.equal(button.custom_id, "lmod:apply");
     assert.equal(button.label, "Apply now");
