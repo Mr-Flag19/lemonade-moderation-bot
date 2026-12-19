@@ -12,6 +12,7 @@
  *   cases         punishments from /timeout, /ban, /tempban and /warn, by id (numbered per server)
  *   caseCounters  the last case number given in each server, so numbers never repeat
  *   timers        unbans still to do, by "<type>:<guildId>:<userId>"
+ *   applyPanel    the "react to apply" message: { channelId, messageId } (null until it's posted)
  *
  * Reads return copies, so a row someone holds doesn't change under them.
  */
@@ -21,7 +22,7 @@ import { mkdir, open, rename, rm } from "node:fs/promises";
 import path from "node:path";
 import { dataFile } from "./env.js";
 
-const empty = () => ({ version: 1, applications: {}, cases: {}, caseCounters: {}, timers: {} });
+const empty = () => ({ version: 1, applications: {}, cases: {}, caseCounters: {}, timers: {}, applyPanel: null });
 
 /** Fields saved as ISO text that are Dates in memory. */
 const DATES = {
@@ -168,6 +169,16 @@ export function createStore(file) {
       Object.assign(row, structuredClone(change), { updatedAt: stamp() });
       await save();
       return copy(row);
+    },
+
+    // --- Apply message ----------------------------------------------------------
+    /** Where the "react to apply" message is: { channelId, messageId }, or null when it hasn't been posted. */
+    getApplyPanel() {
+      return copy(data.applyPanel);
+    },
+    async setApplyPanel(panel) {
+      data.applyPanel = { channelId: panel.channelId, messageId: panel.messageId };
+      await save();
     },
 
     // --- Cases ------------------------------------------------------------------

@@ -1,6 +1,6 @@
 /**
  * What Lemonade Moderator posts (pure builders). Custom ids start with "lmod:":
- *   lmod:apply                    Apply for QA, under the DM intro
+ *   lmod:apply                    (removed) the old Apply button under the DM intro: applying now starts by reacting in the apply channel
  *   lmod:fcancel:<app>            Cancel, under a form question
  *   lmod:fsend:<app>              Send application, under the answers
  *   lmod:fok|fno:<app>            Accept / Deny on the form post (Accept gives the QA role)
@@ -25,12 +25,23 @@ function button(id, label, style) {
   return new ButtonBuilder().setCustomId(id).setLabel(label).setStyle(style);
 }
 
-export function introMessage(text) {
+/** The message in the apply channel that people react to (the bot adds the reaction itself, so it's one click). */
+export function applyPanelMessage(text, emoji) {
   return {
-    embeds: [new EmbedBuilder().setColor(LMOD_COLORS.brand).setTitle("Lemonade QA").setDescription(cut(text, 4000))],
-    components: [row(button("lmod:apply", "Apply for QA", ButtonStyle.Success))],
+    embeds: [new EmbedBuilder().setColor(LMOD_COLORS.brand).setTitle("Lemonade QA").setDescription(cut(text, 4000)).setFooter({ text: `React with ${emoji} to apply` })],
     allowedMentions: NO_PINGS,
   };
+}
+
+/** A link that opens someone's DM with the bot. */
+export function dmLink(dmChannelId) {
+  return `https://discord.com/channels/@me/${dmChannelId}`;
+}
+
+/** The short-lived reply in the apply channel: pings only that person, with the link to their DMs when there is one. */
+export function dmLinkNotice(userId, text, dmChannelId) {
+  const link = dmChannelId ? `\n[Open your DMs with me](${dmLink(dmChannelId)})` : "";
+  return { content: `<@${userId}> ${text}${link}`, allowedMentions: { parse: [], users: [userId] } };
 }
 
 export function questionMessage(appId, question, index, total) {
