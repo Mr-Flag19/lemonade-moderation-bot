@@ -1,6 +1,6 @@
 /**
  * What Lemonade Moderator posts (pure builders). Custom ids start with "lmod:":
- *   lmod:apply                    (removed) the old Apply button under the DM intro: applying now starts by reacting in the apply channel
+ *   lmod:apply                    Apply now, under the apply message in the apply channel (older DM intros have the same button)
  *   lmod:fcancel:<app>            Cancel, under a form question
  *   lmod:fsend:<app>              Send application, under the answers
  *   lmod:fok|fno:<app>            Accept / Deny on the form post (Accept gives the QA role)
@@ -9,7 +9,7 @@
  */
 import { ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder } from "discord.js";
 
-export const LMOD_COLORS = { brand: 0xf5c542, pending: 0x5865f2, good: 0x57f287, bad: 0xed4245, grey: 0x99aab5 };
+export const LMOD_COLORS = { brand: 0xf5c542, pending: 0xf5c542, good: 0x57f287, bad: 0xed4245, grey: 0x99aab5 };
 
 const NO_PINGS = { parse: [] };
 
@@ -25,10 +25,14 @@ function button(id, label, style) {
   return new ButtonBuilder().setCustomId(id).setLabel(label).setStyle(style);
 }
 
-/** The message in the apply channel that people react to (the bot adds the reaction itself, so it's one click). */
-export function applyPanelMessage(text, emoji) {
+/** Who the apply message and its replies come from. */
+export const TEAM_NAME = "Lemonade Administration Team";
+
+/** The message in the apply channel with the Apply now button. */
+export function applyPanelMessage(text) {
   return {
-    embeds: [new EmbedBuilder().setColor(LMOD_COLORS.brand).setTitle("Lemonade QA").setDescription(cut(text, 4000)).setFooter({ text: `React with ${emoji} to apply` })],
+    embeds: [new EmbedBuilder().setColor(LMOD_COLORS.brand).setTitle("Lemonade QA Applications").setDescription(cut(text, 4000)).setFooter({ text: `${TEAM_NAME} • QA Applications` })],
+    components: [row(button("lmod:apply", "Apply now", ButtonStyle.Success))],
     allowedMentions: NO_PINGS,
   };
 }
@@ -38,10 +42,10 @@ export function dmLink(dmChannelId) {
   return `https://discord.com/channels/@me/${dmChannelId}`;
 }
 
-/** The short-lived reply in the apply channel: pings only that person, with the link to their DMs when there is one. */
-export function dmLinkNotice(userId, text, dmChannelId) {
-  const link = dmChannelId ? `\n[Open your DMs with me](${dmLink(dmChannelId)})` : "";
-  return { content: `<@${userId}> ${text}${link}`, allowedMentions: { parse: [], users: [userId] } };
+/** The private (ephemeral) reply to Apply now: what happened, with a link button to the application in their DMs when there is one. */
+export function applyReply(text, dmChannelId) {
+  const components = dmChannelId ? [row(new ButtonBuilder().setLabel("Start application").setStyle(ButtonStyle.Link).setURL(dmLink(dmChannelId)))] : [];
+  return { content: text, components, allowedMentions: NO_PINGS };
 }
 
 export function questionMessage(appId, question, index, total) {

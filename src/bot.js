@@ -2,8 +2,8 @@
  * Lemonade Moderator: a Discord bot that takes Lemonade QA applications in one
  * server, GUILD_ID (the flow is in flow.js). Its settings are fixed in code (settings.js).
  *
- * Applying starts by reacting to a message the bot keeps in the apply channel
- * (flow.js); the form itself is answered in DMs.
+ * Applying starts from the Apply now button on a message the bot keeps in the
+ * apply channel (flow.js); the form itself is answered in DMs.
  *
  * It leaves any other server it's added to. It reads DMs (the application
  * form), so it needs the Message Content intent, which Discord's message
@@ -16,7 +16,7 @@
 import { ChannelType, Client, Events, GatewayIntentBits, Partials } from "discord.js";
 import { logger } from "./logger.js";
 import { getLemonadeModSettings } from "./settings.js";
-import { ensureApplyPanel, handleApplyReaction, handleDm, handleInteraction } from "./flow.js";
+import { ensureApplyPanel, handleDm, handleInteraction } from "./flow.js";
 import { handleBanRemove, handleModerationInteraction, registerModerationCommands, startModerationTimers, stopModerationTimers } from "./moderation.js";
 
 let bot = null;
@@ -50,17 +50,14 @@ export async function startLemonadeModBot(token) {
   const client = new Client({
     // Every message it sends gets a nonce Discord checks, so a request discord.js retries after a slow answer can't post it twice.
     enforceNonce: true,
-    intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildModeration, GatewayIntentBits.MessageContent, GatewayIntentBits.DirectMessages, GatewayIntentBits.GuildMessageReactions],
-    // discord.js needs Partials.Channel to emit DMs at all, and Message, Reaction and User so a reaction on the apply message still arrives after a restart (it isn't cached then).
-    partials: [Partials.Channel, Partials.Message, Partials.Reaction, Partials.User],
+    intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildModeration, GatewayIntentBits.MessageContent, GatewayIntentBits.DirectMessages],
+    // discord.js needs Partials.Channel to emit DMs at all.
+    partials: [Partials.Channel],
   });
   const failed = (what) => (error) => logger.warn({ err: error }, `lemonade moderator: ${what} failed`);
   client.on(Events.MessageCreate, (message) => {
     if (message.author.bot || message.channel.type !== ChannelType.DM) return;
     void handleDm(client, message).catch(failed("a DM"));
-  });
-  client.on(Events.MessageReactionAdd, (reaction, user) => {
-    void handleApplyReaction(client, reaction, user).catch(failed("an application reaction"));
   });
   client.on(Events.InteractionCreate, (interaction) => {
     void (async () => (await handleModerationInteraction(interaction)) || (await handleInteraction(client, interaction)))().catch(async (error) => {
