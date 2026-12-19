@@ -91,7 +91,10 @@ const reasonOption = (description) => (o) => o.setName("reason").setDescription(
 
 const deleteMessagesOption = (o) => o.setName("delete_messages").setDescription("Delete their messages from the past 7 days? (default: No)").addChoices({ name: "Yes", value: "yes" }, { name: "No", value: "no" });
 
-/** Its slash commands, registered in the set server only. Who can use each can be changed in Server Settings > Integrations. */
+/**
+ * Its slash commands, registered in the set server only. The moderation ones need a Discord permission by default (changeable in
+ * Server Settings > Integrations); /slowmode and /purge have none and check for their role in code (moderation.js).
+ */
 export const MODERATION_COMMANDS = [
   new SlashCommandBuilder()
     .setName("timeout")
@@ -124,12 +127,10 @@ export const MODERATION_COMMANDS = [
   new SlashCommandBuilder()
     .setName("slowmode")
     .setDescription("Set slowmode in this channel")
-    .setDefaultMemberPermissions(PermissionFlagsBits.ManageChannels)
     .addStringOption((o) => o.setName("time").setDescription('e.g. 5s, 2m, 1h (max 6h), or "off"').setRequired(true).setMaxLength(50)),
   new SlashCommandBuilder()
     .setName("purge")
     .setDescription("Delete recent messages in this channel (pinned ones are kept)")
-    .setDefaultMemberPermissions(PermissionFlagsBits.ManageMessages)
     .addIntegerOption((o) => o.setName("amount").setDescription("How many messages to delete (1 to 100)").setRequired(true).setMinValue(1).setMaxValue(MODERATION_LIMITS.maxPurge))
     .addUserOption((o) => o.setName("user").setDescription("Only delete this person's messages")),
 ].map((command) => command.toJSON());

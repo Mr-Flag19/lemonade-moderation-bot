@@ -6,19 +6,19 @@
  *     server and days in it) and posts the answers with the results in the form
  *     review channel. The checks never block anyone and the applicant is never
  *     told them.
- *  4. Staff review it once. Accept gives the QA role, posts the welcome and
- *     tells them; Deny sends only the denial message set with /config.
+ *  4. Staff review it once. Accept gives the QA role and tells them (staff
+ *     welcome them by hand); Deny sends only the denial message.
  * Every step is saved on the application, so a restart carries on where it was.
  */
 import { randomUUID } from "node:crypto";
 import { MessageFlags, PermissionFlagsBits } from "discord.js";
-import { LEMONADE_MOD_ACTIVE, LEMONADE_MOD_LIMITS, fillLemonadeModText } from "./constants.js";
+import { LEMONADE_MOD_ACTIVE, LEMONADE_MOD_LIMITS, LEMONADE_MOD_TEXT } from "./constants.js";
 import { logger } from "./logger.js";
 import { clearOldCancelButtons } from "./dm-stale-buttons.js";
 import { getStore } from "./store.js";
 import { runChecks } from "./checks.js";
 import { acceptDm, answersFile, confirmMessage, dmText, formPost, introMessage, questionMessage } from "./messages.js";
-import { getLemonadeModSettings, missingSettings, textOf } from "./settings.js";
+import { getLemonadeModSettings } from "./settings.js";
 
 const DAY_MS = 86_400_000;
 const NO_PINGS = { parse: [] };
@@ -75,9 +75,8 @@ async function dm(client, userId, payload) {
   }
 }
 
-/** The set server, when the bot is in it and nothing it needs is missing. */
-function readyGuild(client, settings) {
-  if (!settings.guildId || missingSettings(settings).length) return null;
+/** The set server, when the bot is in it. Applications are always open: nothing switches them off. */
+function setGuild(client, settings) {
   return client.guilds.cache.get(settings.guildId) ?? null;
 }
 
@@ -101,19 +100,15 @@ export function handleDm(client, message) {
 
 async function handleDmNow(client, message) {
   const userId = message.author.id;
-  const settings = await getLemonadeModSettings();
+  const settings = getLemonadeModSettings();
   const app = await activeApplication(userId);
   if (app?.status === "form") return answerQuestion(message, app);
   if (app) {
     if (shouldReply(userId)) await message.reply({ ...dmText("Your application is with staff. You'll hear back here once they've reviewed it."), allowedMentions: { repliedUser: false, parse: [] } });
     return;
   }
-  if (!readyGuild(client, settings)) {
-    if (shouldReply(userId)) await message.reply({ ...dmText("QA applications aren't available right now. Check back later!"), allowedMentions: { repliedUser: false, parse: [] } });
-    return;
-  }
   // The intro every time they DM with nothing open (not rate limited: it's the way in).
-  await message.reply({ ...introMessage(textOf(settings, "intro")), allowedMentions: { repliedUser: false, parse: [] } });
+  await message.reply({ ...introMessage(LEMONADE_MOD_TEXT.intro), allowedMentions: { repliedUser: false, parse: [] } });
 }
 
 function messageText(message) {
@@ -196,9 +191,9 @@ export function applyBlocker(input) {
 }
 
 async function apply(client, interaction) {
-  const settings = await getLemonadeModSettings();
-  const guild = readyGuild(client, settings);
-  if (!guild) return void (await ephemeral(interaction, "QA applications aren't available right now. Check back later!"));
+  const settings = getLemonadeModSettings();
+  const guild = setGuild(client, settings);
+  if (!guild) return void (await ephemeral(interaction, "Something went wrong on my side. Please try again in a bit."));
   const userId = interaction.user.id;
   const member = await guild.members.fetch({ user: userId, force: true }).catch(() => null);
   const blocker = applyBlocker({ latest: await latestApplication(userId), hasRole: Boolean(member?.roles.cache.has(settings.roleId)), reapplyDays: settings.reapplyDays, now: new Date() });
@@ -227,8 +222,8 @@ async function formButton(client, interaction, action, id) {
   }
   const qa = qaOf(app);
   if (qa.some((p) => !p.answer)) return void (await say("Answer every question first."));
-  const settings = await getLemonadeModSettings();
-  const guild = readyGuild(client, settings);
+  const settings = getLemonadeModSettings();
+  const guild = setGuild(client, settings);
   const channel = guild ? await guild.channels.fetch(settings.formChannelId).catch(() => null) : null;
   if (!channel?.isSendable()) return void (await say("Your application couldn't be sent to staff right now. Please try again in a bit."));
   const { minMessages, minDays } = settings;
@@ -247,15 +242,15 @@ async function formButton(client, interaction, action, id) {
   await say("✅ Your answers were sent to staff. You'll hear back here once they've reviewed them.");
 }
 
-/** Staff: Manage Server, or one of the staff roles set with /config. Pure, exported for tests. */
-export function isLemonadeModStaff(member, staffRoleIds) {
-  return member.permissions.has(PermissionFlagsBits.ManageGuild) || staffRoleIds.some((id) => member.roles.cache.has(id));
+/** Management: Manage Server, or the management role. Pure, exported for tests. */
+export function isLemonadeModManagement(member, managementRoleId) {
+  return member.permissions.has(PermissionFlagsBits.ManageGuild) || member.roles.cache.has(managementRoleId);
 }
 
 async function staffButton(client, interaction, action, id) {
-  const settings = await getLemonadeModSettings();
+  const settings = getLemonadeModSettings();
   if (!interaction.inCachedGuild() || interaction.guildId !== settings.guildId) return void (await ephemeral(interaction, "This only works in the QA server."));
-  if (!isLemonadeModStaff(interaction.member, settings.staffRoleIds)) return void (await ephemeral(interaction, "Only QA staff can do this."));
+  if (!isLemonadeModManagement(interaction.member, settings.managementRoleId)) return void (await ephemeral(interaction, "Only management can do this."));
   const app = getStore().getApplication(id);
   if (!app) return void (await ephemeral(interaction, "This application doesn't exist any more."));
   const user = await client.users.fetch(app.userId).catch(() => null);
@@ -270,7 +265,7 @@ async function staffButton(client, interaction, action, id) {
   if (action === "fno") {
     if (!(await move(id, "form_review", { status: "denied", ...decided }))) return void (await ephemeral(interaction, "Someone already decided this one."));
     await interaction.update(formPost({ ...post, decision: decision("Denied by", false) }));
-    const sent = await dm(client, app.userId, dmText(textOf(settings, "deny")));
+    const sent = await dm(client, app.userId, dmText(LEMONADE_MOD_TEXT.deny));
     return void (await interaction.followUp({ content: `Denied: they got the denial message.${dmNote(sent)}`, flags: MessageFlags.Ephemeral }));
   }
   if (app.status !== "form_review") return void (await ephemeral(interaction, "Someone already decided this one."));
@@ -290,13 +285,6 @@ async function staffButton(client, interaction, action, id) {
     return void (await interaction.followUp({ content: "Someone already decided this one.", flags: MessageFlags.Ephemeral }));
   }
   await interaction.editReply(formPost({ ...post, decision: decision("Accepted by", true) }));
-  const welcome = await interaction.guild.channels.fetch(settings.welcomeChannelId).catch(() => null);
-  const welcomed = welcome?.isSendable()
-    ? await welcome
-        .send({ content: fillLemonadeModText(textOf(settings, "welcome"), app.userId).slice(0, 2000), allowedMentions: { users: [app.userId] } })
-        .then(() => true)
-        .catch(() => false)
-    : false;
-  const sent = await dm(client, app.userId, acceptDm(textOf(settings, "accept"), interaction.guild));
-  await interaction.followUp({ content: `Accepted: They got QA, ${welcomed ? `welcome them in <#${settings.welcomeChannelId}>` : "but the welcome couldn't be posted (check the welcome channel)"}.${dmNote(sent)}`, flags: MessageFlags.Ephemeral });
+  const sent = await dm(client, app.userId, acceptDm(LEMONADE_MOD_TEXT.accept, interaction.guild));
+  await interaction.followUp({ content: `Accepted: They got QA. Welcome them yourself.${dmNote(sent)}`, flags: MessageFlags.Ephemeral });
 }

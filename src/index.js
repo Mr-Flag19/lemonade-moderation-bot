@@ -30,10 +30,8 @@ async function main() {
   let store;
   try {
     store = getStore();
-    // A new data file starts with the default settings and this server; the rest is set with /config.
-    await store.ensureSettings(guildId());
   } catch (error) {
-    logger.error({ err: error, file: dataFile() }, "couldn't read or write the data file");
+    logger.error({ err: error, file: dataFile() }, "couldn't read the data file");
     process.exitCode = 1;
     return;
   }

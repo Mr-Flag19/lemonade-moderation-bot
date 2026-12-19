@@ -20,7 +20,6 @@ import { logger } from "./logger.js";
 import { withKeyedLock } from "./keyed-lock.js";
 import { getStore } from "./store.js";
 import { getLemonadeModSettings } from "./settings.js";
-import { CONFIG_COMMAND } from "./config-text.js";
 import {
   MODERATION_COMMANDS,
   MODERATION_COMMAND_NAMES,
@@ -69,7 +68,7 @@ function fetchMember(guild, userId) {
 
 /** Why the moderator can't punish this person, or null. Pure, exported for tests. */
 export function moderationBlocker(input) {
-  if (input.targetId === input.moderatorId) return input.allowSelf ? null : "You can't punish yourself.";
+  if (input.targetId === input.moderatorId) return "You can't punish yourself.";
   if (input.targetId === input.botId) return "I can't punish myself.";
   if (input.targetId === input.ownerId) return "You can't punish the server owner.";
   if (input.targetTop !== null && input.moderatorId !== input.ownerId && input.moderatorTop <= input.targetTop) return "You can't punish someone whose top role is equal to or higher than yours.";
@@ -78,9 +77,7 @@ export function moderationBlocker(input) {
 
 async function assertCanModerate(interaction, user, member) {
   const { guild, member: moderator } = interaction;
-  const { allowSelfPunish } = await getLemonadeModSettings();
   const problem = moderationBlocker({
-    allowSelf: allowSelfPunish,
     targetId: user.id,
     moderatorId: moderator.id,
     botId: interaction.client.user.id,
@@ -99,7 +96,7 @@ function cleanReason(reason) {
 
 /** Only the set server, as the bot sees it. */
 async function assertHomeGuild(interaction) {
-  const { guildId } = await getLemonadeModSettings();
+  const { guildId } = getLemonadeModSettings();
   if (!guildId || interaction.guildId !== guildId || !interaction.inCachedGuild()) throw new ModerationError("I'm not set up for this server.");
 }
 
@@ -150,9 +147,7 @@ async function recordPunishment(interaction, input) {
     return "\n⚠️ I couldn't save or log it. Please note it down by hand.";
   }
   try {
-    const { logChannelId } = await getLemonadeModSettings();
-    if (!logChannelId) return "\n⚠️ It was saved, but no log channel is set (/config > Moderation), so it wasn't posted.";
-    const channel = await logChannel(interaction.guild, logChannelId);
+    const channel = await logChannel(interaction.guild, getLemonadeModSettings().logChannelId);
     const message = await channel.send(caseLogPost(recordOf(row)));
     await getStore().updateCase(row.id, { logChannelId: channel.id, logMessageId: message.id });
   } catch (error) {
@@ -272,12 +267,12 @@ export async function handleBanRemove(guildId, userId) {
 
 // --- Commands --------------------------------------------------------------
 
-/** Puts its commands (moderation and /config) in the set server, and only there. Never throws. */
+/** Puts its commands in the set server, and only there (this also removes any other command it had there, like the old /config). Never throws. */
 export async function registerModerationCommands(client) {
-  const { guildId } = await getLemonadeModSettings();
+  const { guildId } = getLemonadeModSettings();
   const guild = guildId ? client.guilds.cache.get(guildId) : undefined;
   if (!guild) return;
-  await guild.commands.set([...MODERATION_COMMANDS, CONFIG_COMMAND]).then(
+  await guild.commands.set([...MODERATION_COMMANDS]).then(
     () => logger.info({ guildId }, "lemonade moderator: moderation commands registered"),
     (error) => logger.warn({ err: error, guildId }, "lemonade moderator: couldn't register its commands"),
   );
@@ -332,8 +327,6 @@ async function giveBan(interaction, duration) {
   // People who already left can still be banned.
   const member = await fetchMember(guild, user.id);
   await assertCanModerate(interaction, user, member);
-  // Nobody can lift their own permanent ban, so testing on yourself is temporary bans only.
-  if (duration === null && user.id === interaction.user.id) throw new ModerationError("You can't permanently ban yourself. Use /tempban with a duration like `1m`.");
   if (member && !member.bannable) throw new ModerationError("I can't ban that member. My role must be above theirs and I need Ban Members.");
 
   const length = duration === null ? "permanent" : formatDuration(duration);
@@ -378,7 +371,14 @@ async function warnCommand(interaction) {
   return `Warned <@${user.id}> (case #${number}).${dmWarning(sent)}${warning}`;
 }
 
+/** /slowmode and /purge are for the people with this role, whatever else they can do in the server. */
+function requireSlowmodePurgeRole(interaction) {
+  const { slowmodePurgeRoleId } = getLemonadeModSettings();
+  if (!interaction.member?.roles?.cache?.has(slowmodePurgeRoleId)) throw new ModerationError(`You need the <@&${slowmodePurgeRoleId}> role to use /${interaction.commandName}.`);
+}
+
 async function slowmodeCommand(interaction) {
+  requireSlowmodePurgeRole(interaction);
   const seconds = parseSlowmode(interaction.options.getString("time", true));
   if (seconds === null) throw new ModerationError("Use a time like `5s`, `2m` or `1h` (max 6 hours), or `off`.");
   const { channel } = interaction;
@@ -388,6 +388,7 @@ async function slowmodeCommand(interaction) {
 }
 
 async function purgeCommand(interaction) {
+  requireSlowmodePurgeRole(interaction);
   const amount = interaction.options.getInteger("amount", true);
   if (!Number.isInteger(amount) || amount < 1 || amount > MODERATION_LIMITS.maxPurge) throw new ModerationError(`Pick an amount from 1 to ${MODERATION_LIMITS.maxPurge}.`);
   const user = interaction.options.getUser("user");

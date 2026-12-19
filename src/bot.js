@@ -1,14 +1,13 @@
 /**
  * Lemonade Moderator: a Discord bot that takes Lemonade QA applications in one
- * server, GUILD_ID (the flow is in flow.js), set up there with /config by
- * anyone with Manage Server (config.js).
+ * server, GUILD_ID (the flow is in flow.js). Its settings are fixed in code (settings.js).
  *
  * It leaves any other server it's added to. It reads DMs (the application
  * form), so it needs the Message Content intent, which Discord's message
  * search also needs.
  *
  * It also moderates the set server (moderation.js): /timeout, /ban, /tempban, /warn,
- * /slowmode and /purge, registered there only (with /config), with a case log
+ * /slowmode and /purge, registered there only, with a case log
  * and timers for temporary bans (GuildModeration tells it about unbans by hand).
  */
 import { ChannelType, Client, Events, GatewayIntentBits, Partials } from "discord.js";
@@ -16,7 +15,6 @@ import { logger } from "./logger.js";
 import { getLemonadeModSettings } from "./settings.js";
 import { handleDm, handleInteraction } from "./flow.js";
 import { handleBanRemove, handleModerationInteraction, registerModerationCommands, startModerationTimers, stopModerationTimers } from "./moderation.js";
-import { handleConfigInteraction } from "./config.js";
 
 let bot = null;
 
@@ -32,7 +30,7 @@ export function lemonadeModGuild(guildId) {
 /** Leaves every server but the set one (it's only ever meant to be there), and puts its commands in the set one. */
 export async function leaveOtherServers() {
   const client = getLemonadeModBot();
-  const { guildId } = await getLemonadeModSettings();
+  const { guildId } = getLemonadeModSettings();
   if (!client || !guildId) return;
   for (const guild of client.guilds.cache.values()) {
     if (guild.id === guildId) continue;
@@ -59,7 +57,7 @@ export async function startLemonadeModBot(token) {
     void handleDm(client, message).catch(failed("a DM"));
   });
   client.on(Events.InteractionCreate, (interaction) => {
-    void (async () => (await handleConfigInteraction(interaction)) || (await handleModerationInteraction(interaction)) || (await handleInteraction(client, interaction)))().catch(async (error) => {
+    void (async () => (await handleModerationInteraction(interaction)) || (await handleInteraction(client, interaction)))().catch(async (error) => {
       failed("a button")(error);
       if (interaction.isRepliable() && !interaction.replied && !interaction.deferred) await interaction.reply({ content: "Something went wrong. Try again in a moment.", flags: 64 }).catch(() => undefined);
     });
@@ -68,7 +66,7 @@ export async function startLemonadeModBot(token) {
   // Only the set server's invite should add it: anywhere else, it leaves.
   client.on(Events.GuildCreate, (guild) => {
     void (async () => {
-      const { guildId } = await getLemonadeModSettings();
+      const { guildId } = getLemonadeModSettings();
       if (guild.id !== guildId) {
         await guild.leave().catch(() => undefined);
         logger.info({ guildId: guild.id }, "lemonade moderator: added to a server that isn't the set one, left");

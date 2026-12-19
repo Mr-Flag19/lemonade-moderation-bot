@@ -2,6 +2,7 @@ import { beforeEach, describe, it, mock } from "node:test";
 import assert from "node:assert/strict";
 import { DiscordAPIError, PermissionFlagsBits, RESTJSONErrorCodes } from "discord.js";
 import { GUILD, memoryStore } from "./helpers.js";
+import { LOG_CHANNEL_ID, SLOWMODE_PURGE_ROLE_ID } from "../src/settings.js";
 import { parseDuration, formatDuration, parseSlowmode, parseBanDuration, caseLogPost, caseHistoryPost, casePermission, MODERATION_COMMANDS, auditReason, banMarker, pickPurgeMessages, punishmentDm, purgeReply } from "../src/moderation-text.js";
 import { moderationBlocker, describeModerationError, ModerationError, handleModerationInteraction, runDueTimers, handleBanRemove, reserveCaseNumber, timerKey } from "../src/moderation.js";
 
@@ -46,8 +47,9 @@ describe("Lemonade Moderator who can be punished", () => {
   it("refuses themselves, the bot, the owner and anyone at or above their top role", () => {
     assert.equal(moderationBlocker(base), null);
     assert.match(moderationBlocker({ ...base, targetId: "1" }), /yourself/);
-    // Turned on in /config for testing: yourself is allowed, whatever your role.
-    assert.equal(moderationBlocker({ ...base, targetId: "1", targetTop: 10, allowSelf: true }), null);
+    // Yourself is refused whatever your role, and nothing can turn that off.
+    assert.match(moderationBlocker({ ...base, targetId: "1", targetTop: 0, moderatorTop: 99 }), /yourself/);
+    assert.match(moderationBlocker({ ...base, targetId: "1", allowSelf: true }), /yourself/);
     assert.match(moderationBlocker({ ...base, targetId: "9" }), /myself/);
     assert.match(moderationBlocker({ ...base, targetId: "8" }), /server owner/);
     assert.match(moderationBlocker({ ...base, targetTop: 10 }), /equal to or higher/);
@@ -97,9 +99,9 @@ describe("Lemonade Moderator case posts", () => {
     assert.equal(casePermission("warn"), PermissionFlagsBits.ModerateMembers);
   });
 
-  it("registers its six commands, each needing a moderation permission by default", () => {
+  it("registers its six commands: four need a moderation permission by default, /slowmode and /purge check their role in code instead", () => {
     assert.deepEqual(MODERATION_COMMANDS.map((c) => c.name).sort(), ["ban", "purge", "slowmode", "tempban", "timeout", "warn"]);
-    for (const c of MODERATION_COMMANDS) assert.ok(c.default_member_permissions, c.name);
+    for (const c of MODERATION_COMMANDS) assert.equal(Boolean(c.default_member_permissions), !["slowmode", "purge"].includes(c.name), c.name);
   });
 
   it("marks its own bans so the timer only lifts those", () => {
@@ -143,10 +145,10 @@ describe("Lemonade Moderator Reason change", () => {
 });
 
 /** Runs /warn, /timeout or /ban with fakes: the reply, and what happened in what order. */
-async function punish(commandName, { options = {}, targetId = USER, dmFails = false, banFails = false, allowSelfPunish = false } = {}) {
-  const store = memoryStore();
-  await store.putSettings({ allowSelfPunish });
+async function punish(commandName, { options = {}, targetId = USER, dmFails = false, banFails = false } = {}) {
+  memoryStore();
   const events = [];
+  const logPosts = [];
   let dm;
   let reply;
   let banOptions;
@@ -167,6 +169,10 @@ async function punish(commandName, { options = {}, targetId = USER, dmFails = fa
     id: GUILD,
     name: "Lemonade",
     ownerId: "900000000000000001",
+    // The case log: whatever channel is asked for, as discord.js does.
+    channels: {
+      fetch: async (id) => ({ id, isTextBased: () => true, send: async (payload) => (logPosts.push({ id, payload }), { id: "800000000000000001" }) }),
+    },
     bans: {
       fetch: async () => {
         throw apiError(RESTJSONErrorCodes.UnknownBan, "Unknown Ban", 404, "GET");
@@ -195,7 +201,7 @@ async function punish(commandName, { options = {}, targetId = USER, dmFails = fa
     deferReply: async () => undefined,
     editReply: async (payload) => void (reply = payload.content),
   });
-  return { reply, dm, events, banOptions };
+  return { reply, dm, events, banOptions, logPosts };
 }
 
 describe("Lemonade Moderator punishment DMs", () => {
@@ -276,28 +282,72 @@ describe("Lemonade Moderator /ban and /tempban", () => {
   });
 });
 
-describe("Lemonade Moderator self-punishment setting", () => {
+describe("Lemonade Moderator self-punishment", () => {
   const self = "600000000000000001";
-  const on = { targetId: self, allowSelfPunish: true };
 
-  it("refuses every punishment on yourself while it's off", async () => {
+  it("is always refused, for every punishment", async () => {
     for (const [command, options] of [["warn", {}], ["timeout", { duration: "1m" }], ["ban", {}], ["tempban", { duration: "1m" }]]) {
       const { reply, events } = await punish(command, { targetId: self, options });
       assert.deepEqual(events, [], command);
       assert.ok(reply.includes("You can't punish yourself."), command);
     }
   });
+});
 
-  it("allows a warn, timeout or temporary ban while it's on", async () => {
-    assert.deepEqual((await punish("warn", on)).events, ["dm"]);
-    assert.deepEqual((await punish("timeout", { ...on, options: { duration: "1m" } })).events, ["timeout", "dm"]);
-    assert.deepEqual((await punish("tempban", { ...on, options: { duration: "1m" } })).events, ["dm", "ban"]);
+describe("Lemonade Moderator case log channel", () => {
+  it("posts every case in the fixed log channel", async () => {
+    const { logPosts, reply } = await punish("warn");
+    assert.equal(logPosts.length, 1);
+    assert.equal(logPosts[0].id, LOG_CHANNEL_ID);
+    assert.ok(!reply.includes("⚠️"), reply);
+  });
+});
+
+/** Runs /slowmode or /purge as someone with these roles: the reply, and what it did to the channel. */
+async function channelCommand(commandName, { roles = [], channel = {}, values = {} } = {}) {
+  memoryStore();
+  let reply;
+  await handleModerationInteraction({
+    commandName,
+    guildId: GUILD,
+    guild: {},
+    channel,
+    user: { id: "600000000000000001", username: "alex_mod", tag: "alex_mod" },
+    member: { id: "600000000000000001", roles: { cache: new Map(roles.map((id) => [id, {}])) } },
+    options: { getString: () => values.time ?? "5m", getInteger: () => values.amount ?? 5, getUser: () => null },
+    isChatInputCommand: () => true,
+    inCachedGuild: () => true,
+    deferReply: async () => undefined,
+    editReply: async (payload) => void (reply = payload.content),
+  });
+  return reply;
+}
+
+describe("Lemonade Moderator /slowmode and /purge role", () => {
+  it("/slowmode and /purge refuse anyone without the role, even with every permission, and touch nothing", async () => {
+    const setRateLimitPerUser = mock.fn(async () => undefined);
+    const bulkDelete = mock.fn(async () => undefined);
+    const channel = { setRateLimitPerUser, bulkDelete, messages: { fetch: mock.fn(async () => new Map()) } };
+    for (const command of ["slowmode", "purge"]) {
+      const reply = await channelCommand(command, { roles: ["1"], channel });
+      assert.equal(reply, `You need the <@&${SLOWMODE_PURGE_ROLE_ID}> role to use /${command}.`, command);
+    }
+    assert.equal(setRateLimitPerUser.mock.callCount(), 0);
+    assert.equal(bulkDelete.mock.callCount(), 0);
+    assert.equal(channel.messages.fetch.mock.callCount(), 0);
   });
 
-  it("still refuses a permanent ban while it's on", async () => {
-    const { reply, events } = await punish("ban", on);
-    assert.deepEqual(events, []);
-    assert.ok(reply.includes("You can't permanently ban yourself."));
+  it("/slowmode works for someone with the role", async () => {
+    const setRateLimitPerUser = mock.fn(async () => undefined);
+    const reply = await channelCommand("slowmode", { roles: [SLOWMODE_PURGE_ROLE_ID], channel: { setRateLimitPerUser } });
+    assert.equal(reply, "Slowmode set to 5m.");
+    assert.equal(setRateLimitPerUser.mock.calls[0].arguments[0], 300);
+  });
+
+  it("/purge gets past the role check for someone with it", async () => {
+    // A channel it can't purge in proves the role check was passed without needing the whole message scan.
+    const reply = await channelCommand("purge", { roles: [SLOWMODE_PURGE_ROLE_ID], channel: {} });
+    assert.equal(reply, "Messages can't be purged in this channel.");
   });
 });
 
