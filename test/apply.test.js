@@ -185,6 +185,7 @@ describe("Lemonade Moderator apply message", () => {
     const button = payload.components[0].toJSON().components[0];
     assert.equal(button.custom_id, "lmod:apply");
     assert.equal(button.label, "Apply now");
+    assert.deepEqual(button.emoji, { id: "1515133940321616005", name: "Lemonade" });
     assert.deepEqual(store.getApplyPanel(), { channelId: APPLY_CHANNEL_ID, messageId: PANEL_ID });
   });
 
