@@ -168,7 +168,7 @@ describe("Lemonade Moderator applying", () => {
     return { run: () => handleInteraction(client, interaction), told, dms, posts, asked };
   }
 
-  it("Apply now goes straight to the first question, with nothing for staff yet", async () => {
+  it("Start application goes straight to the first question, with nothing for staff yet", async () => {
     const press = applicant("lmod:apply");
     await press.run();
     const app = store.latestApplication(NEW);

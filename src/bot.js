@@ -2,7 +2,7 @@
  * Lemonade Moderator: a Discord bot that takes Lemonade QA applications in one
  * server, GUILD_ID (the flow is in flow.js). Its settings are fixed in code (settings.js).
  *
- * Applying starts from the Apply now button on a message the bot keeps in the
+ * Applying starts from the Start application button on a message the bot keeps in the
  * apply channel (flow.js); the form itself is answered in DMs.
  *
  * It leaves any other server it's added to. It reads DMs (the application

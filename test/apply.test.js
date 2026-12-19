@@ -18,7 +18,7 @@ beforeEach(() => {
   store = memoryStore();
 });
 
-/** The applicant pressing Apply now: a fake client, their DM (dmFails closes it) and the interaction. */
+/** The applicant pressing Start application: a fake client, their DM (dmFails closes it) and the interaction. */
 function press({ dmFails = false, hasRole = false } = {}) {
   const dmSend = mock.fn(async () => {
     if (dmFails) throw new Error("Cannot send messages to this user");
@@ -41,7 +41,7 @@ function press({ dmFails = false, hasRole = false } = {}) {
   return { client, interaction, dmSend, run: () => handleInteraction(client, interaction) };
 }
 
-describe("Lemonade Moderator Apply now button", () => {
+describe("Lemonade Moderator Start application button", () => {
   it("answers only the person (ephemeral) with a link to their DM, and sends the first question there", async () => {
     const { interaction, dmSend, run } = press();
     assert.equal(await run(), true);
@@ -53,7 +53,7 @@ describe("Lemonade Moderator Apply now button", () => {
     assert.doesNotMatch(reply.content, /\b(I|I'll|me)\b/);
     const button = reply.components[0].toJSON().components[0];
     assert.equal(button.url, `https://discord.com/channels/@me/${DM_ID}`);
-    assert.equal(button.label, "Start application");
+    assert.equal(button.label, "Open application");
 
     const app = store.latestApplication(APPLICANT);
     assert.equal(app.status, "form");
@@ -171,7 +171,7 @@ describe("Lemonade Moderator apply message", () => {
     return { channel, sent, client: { channels: { fetch: mock.fn(async () => channel) } } };
   };
 
-  it("posts it in the apply channel the first time, from the administration team, with an Apply now button", async () => {
+  it("posts it in the apply channel the first time, from the administration team, with a Start application button", async () => {
     const { client, channel, sent } = fakeChannel();
     assert.equal(await ensureApplyPanel(client), sent);
     assert.equal(channel.send.mock.callCount(), 1);
@@ -184,7 +184,7 @@ describe("Lemonade Moderator apply message", () => {
     assert.equal(embed.footer.text, `${TEAM_NAME} • QA Applications`);
     const button = payload.components[0].toJSON().components[0];
     assert.equal(button.custom_id, "lmod:apply");
-    assert.equal(button.label, "Apply now");
+    assert.equal(button.label, "Start application");
     assert.deepEqual(button.emoji, { id: "1515133940321616005", name: "Lemonade" });
     assert.deepEqual(store.getApplyPanel(), { channelId: APPLY_CHANNEL_ID, messageId: PANEL_ID });
   });
@@ -224,7 +224,7 @@ describe("Lemonade Moderator DMs point to the channel", () => {
     const description = reply.mock.calls[0].arguments[0].embeds[0].toJSON().description;
     assert.ok(description.includes(`<#${APPLY_CHANNEL_ID}>`));
     assert.match(description, /^If you want to apply for \*\*Lemonade QA\*\*/);
-    assert.match(description, /Apply now/);
+    assert.match(description, /Start application/);
     assert.doesNotMatch(description, /\b(I|I'll|me)\b/);
   });
 });
