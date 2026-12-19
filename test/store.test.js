@@ -38,6 +38,17 @@ describe("store: saving", () => {
     assert.equal(saved.settings, undefined);
   });
 
+  it("remembers where the apply message is across a reload, and an old data file without it loads fine", async () => {
+    const store = fileStore();
+    assert.equal(store.getApplyPanel(), null);
+    await store.setApplyPanel({ channelId: "1583925043749064844", messageId: "700000000000000001" });
+    assert.deepEqual(reload(store).getApplyPanel(), { channelId: "1583925043749064844", messageId: "700000000000000001" });
+    const old = fileStore();
+    mkdirSync(path.dirname(old.file), { recursive: true });
+    writeFileSync(old.file, JSON.stringify({ version: 1, applications: {}, cases: {}, caseCounters: {}, timers: {} }));
+    assert.equal(reload(old).getApplyPanel(), null);
+  });
+
   it("reloads exactly what was saved, Dates included", async () => {
     const store = fileStore();
     await store.createApplication({ id: "a1", userId: "500000000000000001", status: "checks", checks: { passed: true, failures: [] } });

@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { PermissionFlagsBits } from "discord.js";
 import { GUILD, memoryStore } from "./helpers.js";
 import { LEMONADE_MOD_QUESTIONS, LEMONADE_MOD_TEXT } from "../src/constants.js";
-import { handleInteraction } from "../src/flow.js";
-import { FORM_CHANNEL_ID, QA_ROLE_ID } from "../src/settings.js";
+import { handleApplyReaction, handleInteraction } from "../src/flow.js";
+import { APPLY_CHANNEL_ID, APPLY_EMOJI, FORM_CHANNEL_ID, QA_ROLE_ID } from "../src/settings.js";
 
 const APPLICANT = "500000000000000001";
 
@@ -157,8 +157,33 @@ describe("Lemonade Moderator applying", () => {
     return { run: () => handleInteraction(client, interaction), told, dms, posts, asked };
   }
 
-  it("Apply goes straight to the first question, with nothing for staff yet", async () => {
-    const press = applicant("lmod:apply");
+  /** The applicant reacting on the apply message: what the bot said in the channel (told), what it DMed, and what staff got. */
+  async function react({ dmFails = false } = {}) {
+    await store.setApplyPanel({ channelId: APPLY_CHANNEL_ID, messageId: "700000000000000001" });
+    const told = [];
+    const dms = [];
+    const posts = [];
+    const channel = { isSendable: () => true, send: async (payload) => (told.push(payload.content), { delete: async () => undefined }) };
+    const user = {
+      id: NEW,
+      bot: false,
+      partial: false,
+      createDM: async () => ({
+        id: "800000000000000002",
+        send: async (payload) => {
+          if (dmFails) throw new Error("closed");
+          dms.push(JSON.stringify(payload));
+        },
+      }),
+    };
+    const reaction = { emoji: { name: APPLY_EMOJI }, message: { id: "700000000000000001", channelId: APPLY_CHANNEL_ID, guildId: GUILD, channel }, users: { remove: async () => undefined } };
+    const guild = { members: { fetch: async () => ({ roles: { cache: new Map() } }) } };
+    const client = { guilds: { cache: new Map([[GUILD, guild]]) } };
+    return { run: () => handleApplyReaction(client, reaction, user), told, dms, posts };
+  }
+
+  it("reacting goes straight to the first question, with nothing for staff yet", async () => {
+    const press = await react();
     await press.run();
     const app = store.latestApplication(NEW);
     assert.equal(app.status, "form");
@@ -166,7 +191,7 @@ describe("Lemonade Moderator applying", () => {
     assert.equal(press.dms.length, 1);
     assert.ok(press.dms[0].includes("Roblox Username:"));
     assert.equal(press.posts.length, 0);
-    const again = applicant("lmod:apply");
+    const again = await react();
     await again.run();
     assert.ok(again.told[0].includes("already started"));
   });
@@ -174,7 +199,7 @@ describe("Lemonade Moderator applying", () => {
   it("asks the fixed questions, in order", async () => {
     assert.equal(LEMONADE_MOD_QUESTIONS.length, 6);
     assert.equal(LEMONADE_MOD_QUESTIONS[0], "Roblox Username:");
-    const press = applicant("lmod:apply");
+    const press = await react();
     await press.run();
     assert.deepEqual(store.latestApplication(NEW).questions, LEMONADE_MOD_QUESTIONS);
   });
@@ -189,10 +214,10 @@ describe("Lemonade Moderator applying", () => {
   });
 
   it("keeps the first question for later when the DM fails", async () => {
-    const press = applicant("lmod:apply", { dmFails: true });
+    const press = await react({ dmFails: true });
     await press.run();
     assert.equal(store.latestApplication(NEW).answers, null);
-    assert.ok(press.told.at(-1).includes("Send me any message"));
+    assert.match(press.told.at(-1), /send me any message/);
   });
 
   it("Send application posts one review with the checks, even when they fail", async () => {
@@ -219,7 +244,7 @@ describe("Lemonade Moderator applying", () => {
       assert.ok(contents(interaction.reply).includes("This button doesn't do anything any more."));
     }
     assert.equal(store.getApplication("old").status, "checks");
-    const press = applicant("lmod:apply");
+    const press = await react();
     await press.run();
     assert.equal(press.dms.length, 1);
   });
