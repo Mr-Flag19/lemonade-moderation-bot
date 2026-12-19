@@ -1,99 +1,35 @@
-/** Lemonade Moderator's settings: one object in the store, read fresh each time (they change rarely, from /config in the set server). */
-import { ChannelType } from "discord.js";
-import { LEMONADE_MOD_DEFAULT_QUESTIONS, LEMONADE_MOD_DEFAULT_TEXT } from "./constants.js";
+/**
+ * Lemonade Moderator's settings. They're fixed in code: there's no /config and nothing is saved,
+ * so a change here (and a restart) is the only way to change them. Only the server comes from the
+ * environment (GUILD_ID).
+ */
+import { LEMONADE_MOD_QUESTIONS } from "./constants.js";
 import { guildId as configuredGuildId } from "./env.js";
-import { getStore } from "./store.js";
 
-function strings(value) {
-  return Array.isArray(value) ? value.filter((v) => typeof v === "string") : [];
-}
+/** Where filled-in forms go for staff, with the auto-checks beside the answers. */
+export const FORM_CHANNEL_ID = "1578900664325767238";
+/** Where each moderation case is posted. */
+export const LOG_CHANNEL_ID = "1483899753124331710";
+/** The role an accepted applicant gets. */
+export const QA_ROLE_ID = "1454082075891073034";
 
-/** The settings with the defaults filled in. The server is always GUILD_ID. */
-export async function getLemonadeModSettings() {
-  const row = getStore().getSettings();
-  const questions = strings(row?.questions);
+/** The management role: with Manage Server, who can press Accept and Deny on an application. */
+export const MANAGEMENT_ROLE_ID = "1492939643841282148";
+/** The role /slowmode and /purge need. */
+export const SLOWMODE_PURGE_ROLE_ID = "1437154633674920026";
+
+/** The settings, as the rest of the code reads them (constants.js lists the fields). */
+export function getLemonadeModSettings() {
   return {
     guildId: configuredGuildId(),
-    formChannelId: row?.formChannelId ?? null,
-    roleId: row?.roleId ?? null,
-    welcomeChannelId: row?.welcomeChannelId ?? null,
-    staffRoleIds: strings(row?.staffRoleIds),
-    minMessages: row?.minMessages ?? 150,
-    minDays: row?.minDays ?? 14,
-    reapplyDays: row?.reapplyDays ?? 30,
-    questions: questions.length ? questions : [...LEMONADE_MOD_DEFAULT_QUESTIONS],
-    introMessage: row?.introMessage ?? null,
-    denyMessage: row?.denyMessage ?? null,
-    acceptMessage: row?.acceptMessage ?? null,
-    welcomeMessage: row?.welcomeMessage ?? null,
-    logChannelId: row?.logChannelId ?? null,
-    allowSelfPunish: row?.allowSelfPunish ?? false,
-  };
-}
-
-/**
- * The server the saved channels and roles were picked in (null: none saved yet). It's GUILD_ID
- * unless GUILD_ID was changed since the last save; then every id is checked again on the next save.
- */
-export function savedSettingsGuildId() {
-  return getStore().getSettings()?.guildId ?? null;
-}
-
-export async function saveLemonadeModSettings(input) {
-  await getStore().putSettings(input);
-}
-
-/** A message's text: what's set with /config, or the default. */
-export function textOf(settings, key) {
-  const set = { intro: settings.introMessage, deny: settings.denyMessage, accept: settings.acceptMessage, welcome: settings.welcomeMessage }[key];
-  return set ?? LEMONADE_MOD_DEFAULT_TEXT[key];
-}
-
-/** Settings it can't take applications without, as /config names them (the moderation ones aren't needed for applications). Pure. */
-export function missingSettings(settings) {
-  const needed = [
-    ["Server", settings.guildId],
-    ["Form review channel", settings.formChannelId],
-    ["QA role", settings.roleId],
-    ["Welcome channel", settings.welcomeChannelId],
-  ];
-  return needed.filter(([, value]) => !value).map(([name]) => name);
-}
-
-/**
- * Checks the channels and roles belong to the set server and are the right kind. Only ids that change
- * are checked, so a channel or role deleted since doesn't block saving something else.
- * Returns what's wrong, or null.
- */
-export function checkSettingsIds(input, saved, guild) {
-  const text = [ChannelType.GuildText, ChannelType.GuildAnnouncement];
-  const fields = [
-    ["formChannelId", "Form review channel", text],
-    ["welcomeChannelId", "Welcome channel", text],
-    ["roleId", "QA role", "role"],
-    ["logChannelId", "Log channel", text],
-  ];
-  // "Log channel" becomes "log channel", but "QA role" keeps its capitals.
-  const lower = (label) => label.replace(/^[A-Z](?=[a-z])/, (first) => first.toLowerCase());
-  const sameServer = input.guildId === saved.guildId;
-  for (const [key, label, kind] of fields) {
-    const id = input[key];
-    if (!id || (sameServer && id === saved[key])) continue;
-    if (!guild) return `Add the bot to the server first, then pick the ${lower(label)}.`;
-    if (kind === "role" ? !guild.roles.has(id) : !kind.includes(guild.channels.get(id)?.type)) return `The ${lower(label)} isn't ${kind === "role" ? "a role" : "a text channel"} in the set server.`;
-  }
-  for (const id of input.staffRoleIds) {
-    if (sameServer && saved.staffRoleIds.includes(id)) continue;
-    if (!guild) return "Add the bot to the server first, then pick the staff roles.";
-    if (!guild.roles.has(id)) return "A staff role isn't a role in the set server.";
-  }
-  return null;
-}
-
-/** A server's text channels and the roles it can hand out (not @everyone or a bot's own role), as checkSettingsIds reads them. */
-export function settingsIdsOf(guild) {
-  return {
-    channels: new Map([...guild.channels.cache.values()].map((c) => [c.id, { type: c.type }])),
-    roles: new Set([...guild.roles.cache.values()].filter((r) => r.id !== guild.id && !r.managed).map((r) => r.id)),
+    formChannelId: FORM_CHANNEL_ID,
+    roleId: QA_ROLE_ID,
+    managementRoleId: MANAGEMENT_ROLE_ID,
+    slowmodePurgeRoleId: SLOWMODE_PURGE_ROLE_ID,
+    minMessages: 150,
+    minDays: 14,
+    reapplyDays: 30,
+    questions: [...LEMONADE_MOD_QUESTIONS],
+    logChannelId: LOG_CHANNEL_ID,
   };
 }

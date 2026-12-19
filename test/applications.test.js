@@ -1,13 +1,10 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { ChannelType, PermissionFlagsBits } from "discord.js";
+import { PermissionFlagsBits } from "discord.js";
 import { assertMatch } from "./helpers.js";
-import { lemonadeModSettingsSchema } from "../src/schema.js";
-import { LEMONADE_MOD_DEFAULT_QUESTIONS } from "../src/constants.js";
 import { evaluateChecks } from "../src/checks.js";
-import { applyBlocker, isLemonadeModStaff } from "../src/flow.js";
+import { applyBlocker, isLemonadeModManagement } from "../src/flow.js";
 import { answerFields, answersFile, formPost } from "../src/messages.js";
-import { checkSettingsIds } from "../src/settings.js";
 
 const now = new Date("2026-11-27T12:00:00Z");
 const daysAgo = (n) => new Date(now.getTime() - n * 86_400_000);
@@ -74,72 +71,11 @@ describe("Lemonade Moderator apply rules", () => {
     assert.equal(applyBlocker({ latest: app("cancelled"), hasRole: false, reapplyDays: 30, now }), null);
   });
 
-  it("only lets staff roles or Manage Server press the staff buttons", () => {
+  it("only lets the management role or Manage Server press Accept and Deny", () => {
     const member = (perms, roles) => ({ permissions: { has: (p) => perms.includes(p) }, roles: { cache: new Map(roles.map((r) => [r, {}])) } });
-    assert.equal(isLemonadeModStaff(member([], []), ["900000000000000001"]), false);
-    assert.equal(isLemonadeModStaff(member([], ["900000000000000001"]), ["900000000000000001"]), true);
-    assert.equal(isLemonadeModStaff(member([PermissionFlagsBits.ManageGuild], []), []), true);
-  });
-});
-
-describe("Lemonade Moderator settings on the server", () => {
-  const valid = {
-    guildId: "100000000000000001",
-    formChannelId: "200000000000000003",
-    roleId: "400000000000000001",
-    welcomeChannelId: "200000000000000004",
-    staffRoleIds: ["400000000000000002"],
-    minMessages: 150,
-    minDays: 14,
-    reapplyDays: 30,
-    questions: [...LEMONADE_MOD_DEFAULT_QUESTIONS],
-    introMessage: "  ",
-    denyMessage: null,
-    acceptMessage: null,
-    welcomeMessage: "Welcome {user}",
-    logChannelId: "200000000000000004",
-    allowSelfPunish: false,
-  };
-
-  it("refuses bad input and treats empty messages as the default", () => {
-    for (const bad of [{ guildId: "abc" }, { minMessages: -1 }, { questions: [] }, { questions: Array(11).fill("q") }, { denyMessage: "x".repeat(2001) }, { staffRoleIds: ["nope"] }, { logChannelId: "abc" }]) {
-      assert.equal(lemonadeModSettingsSchema.safeParse({ ...valid, ...bad }).success, false, JSON.stringify(bad));
-    }
-    assert.equal(lemonadeModSettingsSchema.parse(valid).introMessage, null);
-  });
-
-  const guild = {
-    channels: new Map([
-      ["200000000000000001", { type: ChannelType.GuildText }],
-      ["200000000000000002", { type: ChannelType.GuildText }],
-      ["200000000000000003", { type: ChannelType.GuildText }],
-      ["200000000000000004", { type: ChannelType.GuildText }],
-      ["300000000000000001", { type: ChannelType.GuildCategory }],
-    ]),
-    roles: new Set(["400000000000000001", "400000000000000002"]),
-  };
-  const empty = { guildId: null, formChannelId: null, roleId: null, welcomeChannelId: null, logChannelId: null, staffRoleIds: [], allowSelfPunish: false };
-
-  it("only takes channels and roles from the set server, of the right kind", () => {
-    const input = lemonadeModSettingsSchema.parse(valid);
-    assert.equal(checkSettingsIds(input, empty, guild), null);
-    assert.match(checkSettingsIds({ ...input, formChannelId: "999999999999999999" }, empty, guild), /form review channel isn't a text channel/);
-    assert.match(checkSettingsIds({ ...input, staffRoleIds: ["999999999999999999"] }, empty, guild), /staff role/);
-    assert.match(checkSettingsIds({ ...input, logChannelId: "300000000000000001" }, empty, guild), /log channel isn't a text channel/);
-    // Short names stay in capitals ("QA", not "qa").
-    assert.equal(checkSettingsIds({ ...input, roleId: "999999999999999999" }, empty, guild), "The QA role isn't a role in the set server.");
-  });
-
-  it("lets the server be set before the bot is added, but no new channels until it is", () => {
-    const input = lemonadeModSettingsSchema.parse(valid);
-    const onlyServer = { ...input, formChannelId: null, roleId: null, welcomeChannelId: null, logChannelId: null, staffRoleIds: [], allowSelfPunish: false };
-    assert.equal(checkSettingsIds(onlyServer, empty, null), null);
-    assert.match(checkSettingsIds(input, empty, null), /Add the bot to the server first/);
-    assert.equal(checkSettingsIds({ ...onlyServer, staffRoleIds: ["400000000000000001"] }, empty, null), "Add the bot to the server first, then pick the staff roles.");
-    // Already saved for this server: kept while the bot is away.
-    assert.equal(checkSettingsIds(input, { ...input }, null), null);
-    // A saved channel deleted since doesn't block saving something else.
-    const stale = { ...input, logChannelId: "299999999999999999" };
-    assert.equal(checkSettingsIds({ ...stale, minMessages: 10 }, stale, guild), null);
+    assert.equal(isLemonadeModManagement(member([], []), "900000000000000001"), false);
+    assert.equal(isLemonadeModManagement(member([], ["900000000000000002"]), "900000000000000001"), false);
+    assert.equal(isLemonadeModManagement(member([], ["900000000000000001"]), "900000000000000001"), true);
+    assert.equal(isLemonadeModManagement(member([PermissionFlagsBits.ManageGuild], []), "900000000000000001"), true);
   });
 });

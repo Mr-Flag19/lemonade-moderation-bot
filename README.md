@@ -2,10 +2,10 @@
 
 A Discord bot for one server. It does two things there:
 
-- **QA applications.** Someone DMs the bot, presses **Apply for QA** and answers the form questions one at a time, then presses **Send application**. Staff accept or deny it once, in the form review channel, with the auto-checks (messages in the whole server, days since they joined) shown beside the answers. The checks never block anyone. Accepting gives the QA role, posts a welcome and DMs them. Denying only sends the denial message.
+- **QA applications.** Someone DMs the bot, presses **Apply for QA** and answers the form questions one at a time, then presses **Send application**. Staff accept or deny it once, in the form review channel, with the auto-checks (messages in the whole server, days since they joined) shown beside the answers. The checks never block anyone. Accepting gives the QA role and DMs them; staff welcome them by hand. Denying only sends the denial message.
 - **Moderation.** `/timeout`, `/ban` (permanent), `/tempban`, `/warn`, `/slowmode` and `/purge`. Timeouts, bans and warns are DMed to the person (the reason, when it ends, the case number and moderator's username) and get a numbered case posted in the log channel, with **View previous punishments** and **Reason change** buttons. `/ban` and `/tempban` can also delete the person's messages from the past 7 days (`delete_messages`). Temporary bans end on their own, even if the bot was offline when they were due.
 
-Everything is set up in Discord with `/config`. The bot only works in the server set by `GUILD_ID` (`1324506639289548840` unless you change it), registers its commands there only, and leaves any other server it's added to.
+There's no `/config`: the channels, role, form questions and requirements are fixed in code (see [Settings in code](#3-settings-in-code)). The bot only works in the server set by `GUILD_ID` (`1324506639289548840` unless you change it), registers its commands there only, and leaves any other server it's added to.
 
 ## Requirements
 
@@ -57,26 +57,31 @@ You should see `lemonade moderator ready`. Leave it running; stop it with Ctrl+C
 
 Variables already set in the environment take priority over `.env`.
 
-## 3. Set it up in Discord with /config
+## 3. Settings in code
 
-Anyone with **Manage Server** can run `/config` in the server. It opens a private panel with every setting, an **Edit** button per section, **Export** and **Import**.
+Everything except the server is fixed in the code. To change one, edit it and restart the bot.
 
-A new install starts with no channels or roles picked, so applications aren't available until these are set under **Applications**: the form review channel, the welcome channel and the QA role. Then:
+| What | Value | Where |
+| --- | --- | --- |
+| Form review channel (the application, with the auto-checks beside the answers) | `1578900664325767238` | `FORM_CHANNEL_ID` in `src/settings.js` |
+| Moderation log channel (every `/timeout`, `/ban`, `/tempban` and `/warn` case) | `1483899753124331710` | `LOG_CHANNEL_ID` in `src/settings.js` |
+| QA role given on Accept | `1454082075891073034` | `QA_ROLE_ID` in `src/settings.js` |
+| Auto-checks shown to staff (never blocking): messages in the server, days in it | 150 messages, 14 days | `getLemonadeModSettings()` in `src/settings.js` |
+| Days before a denied person can apply again | 30 | `getLemonadeModSettings()` in `src/settings.js` |
+| Management role: can press Accept and Deny on an application (people with **Manage Server** can too) | `1492939643841282148` | `MANAGEMENT_ROLE_ID` in `src/settings.js` |
+| Role needed for `/slowmode` and `/purge` | `1437154633674920026` | `SLOWMODE_PURGE_ROLE_ID` in `src/settings.js` |
+| Form questions (6) | the list in the code | `LEMONADE_MOD_QUESTIONS` in `src/constants.js` |
+| DM intro, denial and acceptance texts | the texts in the code | `LEMONADE_MOD_TEXT` in `src/constants.js` |
 
-- **Requirements**: the messages and days the auto-checks look for (shown to staff, never blocking), and days before someone denied can apply again.
-- **Form questions**: one per line, up to 10.
-- **Messages**: the DM intro, denial, acceptance and welcome texts (`{user}` mentions them in the welcome). Empty means the default.
-- **Moderation**: the log channel for cases, and self-punishment (off by default; turn it on to let moderators warn, time out or temp ban themselves while testing).
+There's no welcome channel or welcome post. Accepting gives the role and sends the acceptance DM, then staff welcome them themselves. Self-punishment is permanently off: nobody can warn, time out or ban themselves.
 
-Picking a QA role also needs **Manage Roles**, a role below your own highest role, and a role without moderator permissions (it's handed out to members).
+The bot needs to see the form review and log channels, send messages there, and have **Manage Roles** with its role above the QA role.
 
-**Export** sends the settings as a JSON file; **Import** loads such a file back. `examples/settings-export.json` has the form questions and requirements with no channels or roles, so importing it fills those in and you only pick the channels and roles.
-
-Who can use each moderation command is set by Discord's default permissions (Timeout Members for `/timeout` and `/warn`, Ban Members for `/ban` and `/tempban`, Manage Channels for `/slowmode`, Manage Messages for `/purge`, Manage Server for `/config`). You can change that in **Server Settings > Integrations**.
+Who can use each moderation command: `/timeout` and `/warn` need Timeout Members and `/ban` and `/tempban` need Ban Members, by Discord's default permissions (change that in **Server Settings > Integrations**). `/slowmode` and `/purge` have no default permission: the bot checks for the role in the table above itself, so the role is all someone needs, and anyone without it is told so. The bot replaces the server's command list with the moderation commands each time it starts, so the old `/config` disappears by itself.
 
 ## Data
 
-Everything the bot remembers is in one JSON file (`data/store.json`, or `DATA_FILE`): the settings, applications, cases and their numbers, and temporary ban timers. It's written to a temporary file and renamed into place, so it's never left half written. Back it up by copying it. Stop the bot before editing it by hand, or your edit is overwritten on the next save. If the file isn't valid JSON, the bot refuses to start and leaves it as it is.
+Everything the bot remembers is in one JSON file (`data/store.json`, or `DATA_FILE`): applications, cases and their numbers, and temporary ban timers. (A data file saved by an older version may still hold its old `/config` settings. They're ignored.) It's written to a temporary file and renamed into place, so it's never left half written. Back it up by copying it. Stop the bot before editing it by hand, or your edit is overwritten on the next save. If the file isn't valid JSON, the bot refuses to start and leaves it as it is.
 
 ## Commands for development
 
@@ -90,7 +95,7 @@ npm run check    # node --check on every .js file
 - `src/index.js`: starts the bot (reads `.env`, loads the data file, logs in)
 - `src/bot.js`: the Discord client, its intents and events, leaving other servers
 - `src/flow.js`, `src/checks.js`, `src/messages.js`: the application flow
-- `src/config.js`, `src/config-text.js`, `src/settings.js`, `src/schema.js`: `/config` and the settings
+- `src/settings.js`, `src/constants.js`: the fixed settings, questions and texts
 - `src/moderation.js`, `src/moderation-text.js`: the moderation commands, cases and timers
 - `src/store.js`: the JSON data file
 - `src/env.js`, `src/logger.js`, `src/keyed-lock.js`, `src/dm-stale-buttons.js`, `src/constants.js`: helpers

@@ -1,12 +1,11 @@
 import { after, describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { GUILD, memoryStore } from "./helpers.js";
-import { createStore, DEFAULT_SETTINGS } from "../src/store.js";
+import { createStore } from "../src/store.js";
 import { reserveCaseNumber } from "../src/moderation.js";
-import { getLemonadeModSettings } from "../src/settings.js";
 
 const dir = mkdtempSync(path.join(tmpdir(), "lemonade-moderator-test-"));
 after(() => rmSync(dir, { recursive: true, force: true }));
@@ -26,30 +25,27 @@ const reload = (store) => {
 describe("store: saving", () => {
   it("starts empty when there's no file yet, and writes nothing until something changes", () => {
     const store = fileStore();
-    assert.equal(store.getSettings(), null);
     assert.deepEqual(readdirSync(dir).filter((name) => name === `sub-${n}`), []);
   });
 
   it("saves through a temporary file and renames it, leaving no temporary files behind", async () => {
     const store = fileStore();
-    await store.ensureSettings(GUILD);
+    await store.createApplication({ id: "a1", userId: "500000000000000001", status: "form" });
     const files = readdirSync(path.dirname(store.file));
     assert.deepEqual(files, ["store.json"]);
     const saved = JSON.parse(readFileSync(store.file, "utf8"));
-    assert.equal(saved.settings.guildId, GUILD);
-    assert.equal(saved.settings.minMessages, 150);
+    assert.equal(saved.applications.a1.userId, "500000000000000001");
+    assert.equal(saved.settings, undefined);
   });
 
   it("reloads exactly what was saved, Dates included", async () => {
     const store = fileStore();
-    await store.ensureSettings(GUILD);
     await store.createApplication({ id: "a1", userId: "500000000000000001", status: "checks", checks: { passed: true, failures: [] } });
     await store.updateApplicationIf("a1", { status: "checks" }, { status: "form", questions: ["Q?"], answers: null, decidedBy: "600000000000000001", decidedAt: new Date("2026-12-01T00:00:00Z") });
     await store.createCase({ guildId: GUILD, number: 1, type: "warn", userId: "500000000000000001", userTag: "sam", moderatorId: "600000000000000001", punishment: "Warn", reason: "spam" });
     await store.putTimer("unban:x:y", { type: "unban", guildId: GUILD, userId: "500000000000000001", caseNumber: 1, runAt: new Date("2026-12-10T00:00:00Z") });
 
     const again = reload(store);
-    assert.deepEqual(again.getSettings(), store.getSettings());
     assert.deepEqual(again.getApplication("a1"), store.getApplication("a1"));
     assert.ok(again.getApplication("a1").decidedAt instanceof Date);
     assert.ok(again.getApplication("a1").updatedAt instanceof Date);
@@ -75,14 +71,14 @@ describe("store: saving", () => {
     assert.equal(readFileSync(file, "utf8"), "{ not json");
   });
 
-  it("starts new settings with the defaults and the server, and leaves saved ones alone", async () => {
+  it("still loads a data file saved with the old /config settings, leaving them alone", async () => {
     const store = fileStore();
-    await store.ensureSettings(GUILD);
-    assert.deepEqual({ ...store.getSettings(), updatedAt: undefined }, { ...DEFAULT_SETTINGS, guildId: GUILD, updatedAt: undefined });
-    await store.putSettings({ minMessages: 5 });
-    await store.ensureSettings("100000000000000002");
-    assert.equal(store.getSettings().guildId, GUILD);
-    assert.equal(store.getSettings().minMessages, 5);
+    mkdirSync(path.dirname(store.file), { recursive: true });
+    writeFileSync(store.file, JSON.stringify({ version: 1, settings: { guildId: GUILD, minMessages: 5 }, applications: { a1: { id: "a1", userId: "500000000000000001", status: "form" } } }));
+    const loaded = reload(store);
+    assert.equal(loaded.getApplication("a1").status, "form");
+    await loaded.createApplication({ id: "a2", userId: "500000000000000002", status: "form" });
+    assert.equal(JSON.parse(readFileSync(store.file, "utf8")).applications.a2.status, "form");
   });
 
   it("reads hand back copies, so a row someone holds doesn't change under them", async () => {
@@ -158,15 +154,5 @@ describe("store: what the bot relies on", () => {
     assert.deepEqual(store.dueTimers(new Date(6000)).map((t) => t.id), ["a", "b"]);
     await store.putTimer("a", null);
     assert.deepEqual(store.dueTimers(new Date(6000)).map((t) => t.id), ["b"]);
-  });
-
-  it("reads the settings' server from GUILD_ID, with the defaults filled in", async () => {
-    const store = memoryStore();
-    await store.putSettings({ guildId: "100000000000000099", reapplyDays: 2 });
-    const settings = await getLemonadeModSettings();
-    assert.equal(settings.guildId, GUILD);
-    assert.equal(settings.reapplyDays, 2);
-    assert.equal(settings.minMessages, 150);
-    assert.equal(settings.questions.length, 6);
   });
 });

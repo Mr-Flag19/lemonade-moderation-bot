@@ -8,7 +8,6 @@
  * folded into the next one, which has every change made until it starts.
  *
  * What it holds:
- *   settings      one object (settings.js reads it with the defaults filled in)
  *   applications  QA applications, by id
  *   cases         punishments from /timeout, /ban, /tempban and /warn, by id (numbered per server)
  *   caseCounters  the last case number given in each server, so numbers never repeat
@@ -22,30 +21,10 @@ import { mkdir, open, rename, rm } from "node:fs/promises";
 import path from "node:path";
 import { dataFile } from "./env.js";
 
-/** The settings a new store starts with (guildId is set from GUILD_ID). */
-export const DEFAULT_SETTINGS = {
-  guildId: null,
-  formChannelId: null,
-  roleId: null,
-  welcomeChannelId: null,
-  staffRoleIds: null,
-  minMessages: 150,
-  minDays: 14,
-  reapplyDays: 30,
-  questions: null,
-  introMessage: null,
-  denyMessage: null,
-  acceptMessage: null,
-  welcomeMessage: null,
-  logChannelId: null,
-  allowSelfPunish: false,
-};
-
-const empty = () => ({ version: 1, settings: null, applications: {}, cases: {}, caseCounters: {}, timers: {} });
+const empty = () => ({ version: 1, applications: {}, cases: {}, caseCounters: {}, timers: {} });
 
 /** Fields saved as ISO text that are Dates in memory. */
 const DATES = {
-  settings: ["updatedAt"],
   applications: ["decidedAt", "createdAt", "updatedAt"],
   cases: ["createdAt"],
   timers: ["runAt", "createdAt"],
@@ -94,7 +73,6 @@ export function createStore(file) {
       throw new Error(`${file} isn't valid JSON (${error.message}). Fix or move it; it was left as it is.`);
     }
     data = { ...empty(), ...parsed };
-    reviveDates(data.settings, DATES.settings);
     for (const key of ["applications", "cases", "timers"]) {
       for (const row of Object.values(data[key] ?? {})) reviveDates(row, DATES[key]);
     }
@@ -152,22 +130,6 @@ export function createStore(file) {
     file,
     load,
     save,
-
-    // --- Settings ---------------------------------------------------------------
-    getSettings() {
-      return copy(data.settings);
-    },
-    /** Replaces the settings with these (anything left out keeps its saved value). */
-    async putSettings(input) {
-      data.settings = { ...DEFAULT_SETTINGS, ...data.settings, ...structuredClone(input), updatedAt: stamp() };
-      await save();
-    },
-    /** A new store's settings: the defaults and this server. Saved settings are left as they are. */
-    async ensureSettings(guildId) {
-      if (data.settings) return;
-      data.settings = { ...DEFAULT_SETTINGS, guildId, updatedAt: stamp() };
-      await save();
-    },
 
     // --- Applications -----------------------------------------------------------
     getApplication(id) {
