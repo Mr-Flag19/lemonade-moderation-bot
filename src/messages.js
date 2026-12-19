@@ -28,11 +28,14 @@ function button(id, label, style) {
 /** Who the apply message and its replies come from. */
 export const TEAM_NAME = "Lemonade Administration Team";
 
+/** The Lemonade emoji shown on the Apply now button (the same one as in the apply message's text). */
+const APPLY_BUTTON_EMOJI = { id: "1515133940321616005", name: "Lemonade" };
+
 /** The message in the apply channel with the Apply now button. */
 export function applyPanelMessage(text) {
   return {
     embeds: [new EmbedBuilder().setColor(LMOD_COLORS.brand).setTitle("Lemonade QA Applications").setDescription(cut(text, 4000)).setFooter({ text: `${TEAM_NAME} • QA Applications` })],
-    components: [row(button("lmod:apply", "Apply now", ButtonStyle.Success))],
+    components: [row(button("lmod:apply", "Apply now", ButtonStyle.Success).setEmoji(APPLY_BUTTON_EMOJI))],
     allowedMentions: NO_PINGS,
   };
 }
