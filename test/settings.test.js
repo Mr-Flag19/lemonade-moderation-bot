@@ -11,7 +11,6 @@ describe("Lemonade Moderator fixed settings", () => {
     assert.deepEqual(getLemonadeModSettings(), {
       guildId: GUILD,
       applyChannelId: "1583925043749064844",
-      applyEmoji: "🍋",
       formChannelId: "1578900664325767238",
       roleId: "1454082075891073034",
       managementRoleId: "1492939643841282148",

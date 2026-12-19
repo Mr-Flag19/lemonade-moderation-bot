@@ -144,7 +144,7 @@ export function createStore(file) {
     async createApplication(input) {
       if (data.applications[input.id]) throw new Error(`application ${input.id} already exists`);
       const now = stamp();
-      const row = { id: input.id, userId: input.userId, status: input.status, checks: input.checks ?? null, answers: input.answers ?? null, questions: input.questions ?? null, formMessageId: input.formMessageId ?? null, decidedBy: input.decidedBy ?? null, decidedAt: input.decidedAt ?? null, createdAt: now, updatedAt: now };
+      const row = { id: input.id, userId: input.userId, status: input.status, checks: input.checks ?? null, answers: input.answers ?? null, questions: input.questions ?? null, formMessageId: input.formMessageId ?? null, questionMessageId: input.questionMessageId ?? null, decidedBy: input.decidedBy ?? null, decidedAt: input.decidedAt ?? null, createdAt: now, updatedAt: now };
       await insert("applications", row.id, row);
       return copy(row);
     },

@@ -1,10 +1,11 @@
 /**
  * Lemonade Moderator's application flow, step by step:
- *  1. The bot keeps one message in the apply channel (ensureApplyPanel) with a reaction on it.
- *     Someone reacts: the bot removes their reaction (so it's ready for the next person), opens
- *     their DM, sends the first question there, and posts a short-lived reply in the channel
- *     with a link to their DMs. (DMing the bot directly just points them to the channel.)
- *  2. They answer the form's questions one at a time in their DMs.
+ *  1. The bot keeps one message in the apply channel (ensureApplyPanel) with an Apply now button.
+ *     Pressing it opens their DM, sends the first question there, and answers them privately
+ *     (ephemeral: only they see it) with a link to the application. (DMing the bot directly
+ *     just points them to the channel.)
+ *  2. They answer the form's questions one at a time in their DMs. Each answer edits the same
+ *     question message into the next question, so the DM stays one embed.
  *  3. Send application runs the auto-checks (checks.js: messages in the whole
  *     server and days in it) and posts the answers with the results in the form
  *     review channel. The checks never block anyone and the applicant is never
@@ -20,17 +21,15 @@ import { logger } from "./logger.js";
 import { clearOldCancelButtons } from "./dm-stale-buttons.js";
 import { getStore } from "./store.js";
 import { runChecks } from "./checks.js";
-import { acceptDm, answersFile, applyPanelMessage, confirmMessage, dmLinkNotice, dmText, formPost, questionMessage } from "./messages.js";
+import { acceptDm, answersFile, applyPanelMessage, applyReply, confirmMessage, dmText, formPost, questionMessage } from "./messages.js";
 import { getLemonadeModSettings } from "./settings.js";
 
 const DAY_MS = 86_400_000;
 const NO_PINGS = { parse: [] };
-/** How long the "check your DMs" reply stays in the apply channel before the bot deletes it. */
-export const NOTICE_MS = 30_000;
 
-/** Fills {channel} and {emoji} in one of the LEMONADE_MOD_TEXT texts. Pure, exported for tests. */
+/** Fills {channel} in one of the LEMONADE_MOD_TEXT texts. Pure, exported for tests. */
 export function fillText(text, settings) {
-  return text.replaceAll("{channel}", `<#${settings.applyChannelId}>`).replaceAll("{emoji}", settings.applyEmoji);
+  return text.replaceAll("{channel}", `<#${settings.applyChannelId}>`);
 }
 
 function strings(value) {
@@ -126,10 +125,31 @@ function messageText(message) {
   return [message.content.trim(), ...files].filter(Boolean).join("\n");
 }
 
-/** Sends them the question they're on (or the answers to send), from their DMs. */
-async function sendNextStep(send, appId, questions, answers) {
-  if (answers.length < questions.length) await send(questionMessage(appId, questions[answers.length], answers.length, questions.length));
-  else await send(confirmMessage(appId, questions.map((question, i) => ({ question, answer: answers[i] ?? "" }))));
+/** The question they're on, or their answers to send when every question is answered. */
+function nextStep(appId, questions, answers) {
+  if (answers.length < questions.length) return questionMessage(appId, questions[answers.length], answers.length, questions.length);
+  return confirmMessage(appId, questions.map((question, i) => ({ question, answer: answers[i] ?? "" })));
+}
+
+/**
+ * Shows them the next step by editing the message they've been answering in, so the DM stays one embed.
+ * Only when that message can't be edited (deleted, or from before this was saved) does it send a new one,
+ * taking Cancel off the older ones.
+ */
+async function showNextStep(channel, app, questions, answers) {
+  const payload = nextStep(app.id, questions, answers);
+  const current = app.questionMessageId ? await channel.messages.fetch(app.questionMessageId).catch(() => null) : null;
+  if (current) {
+    try {
+      await current.edit(payload);
+      return;
+    } catch (error) {
+      logger.info({ err: error, appId: app.id }, "lemonade moderator: couldn't edit the question, sending a new one");
+    }
+  }
+  const sent = await channel.send(payload);
+  await getStore().updateApplication(app.id, { questionMessageId: sent.id });
+  await clearOldCancelButtons(sent.channel, sent.client.user.id, `lmod:fcancel:${app.id}`, sent.id);
 }
 
 async function answerQuestion(message, app) {
@@ -138,8 +158,8 @@ async function answerQuestion(message, app) {
   const questions = strings(app.questions);
   // answers stays null until the first question reached them (the DM can fail): a message before that isn't an answer.
   if (app.answers === null) {
-    await sendNextStep((p) => channel.send(p), app.id, questions, []);
-    await getStore().updateApplicationIf(app.id, { status: "form" }, { answers: [] });
+    const sent = await channel.send(nextStep(app.id, questions, []));
+    await getStore().updateApplicationIf(app.id, { status: "form" }, { answers: [], questionMessageId: sent?.id ?? null });
     return;
   }
   const answers = strings(app.answers);
@@ -156,11 +176,7 @@ async function answerQuestion(message, app) {
   const next = [...answers, answer];
   const saved = await getStore().updateApplicationIf(app.id, { status: "form", updatedAt: app.updatedAt }, { answers: next });
   if (!saved) return;
-  await sendNextStep(async (p) => {
-    const sent = await channel.send(p);
-    // Only the question they're on keeps Cancel application.
-    await clearOldCancelButtons(sent.channel, sent.client.user.id, `lmod:fcancel:${app.id}`, sent.id);
-  }, app.id, questions, next);
+  await showNextStep(channel, app, questions, next);
 }
 
 // --- Buttons ---------------------------------------------------------------
@@ -169,9 +185,10 @@ async function answerQuestion(message, app) {
 export async function handleInteraction(client, interaction) {
   if (!interaction.isButton() || !interaction.customId.startsWith("lmod:")) return false;
   const [, action, id] = interaction.customId.split(":");
-  // The old Apply for QA button, still under DM intros sent before applying moved to a reaction.
-  if (action === "apply") await ephemeral(interaction, fillText(LEMONADE_MOD_TEXT.intro, getLemonadeModSettings()));
-  else if ((action === "fcancel" || action === "fsend") && id) {
+  if (action === "apply") {
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+    await oneAtATime(interaction.user.id, () => apply(client, interaction));
+  } else if ((action === "fcancel" || action === "fsend") && id) {
     await interaction.deferUpdate();
     await oneAtATime(interaction.user.id, () => formButton(client, interaction, action, id));
   } else if (id && ["fok", "fno"].includes(action ?? "")) await staffButton(client, interaction, action, id);
@@ -189,7 +206,7 @@ function ephemeral(interaction, content) {
 export function applyBlocker(input) {
   const { latest } = input;
   if (!latest) return null;
-  if (latest.status === "form") return "You've already started an application. Finish it in your DMs with me, or press Cancel application there.";
+  if (latest.status === "form") return "You've already started an application. Finish it in your DMs, or press Cancel application there.";
   if (latest.status === "form_review") return "Your application is already with staff. You'll hear back in your DMs.";
   if (latest.status === "accepted" && input.hasRole) return "You're already in Lemonade QA!";
   if (latest.status === "denied" && input.reapplyDays > 0) {
@@ -200,15 +217,15 @@ export function applyBlocker(input) {
 }
 
 /**
- * Starts an application for someone who reacted: opens their DM, saves the application and sends the first question.
- * Returns what to tell them in the channel ({ text, dmChannelId }). Never throws on a closed DM.
+ * Starts an application for someone who pressed Apply now: opens their DM, saves the application and sends the first question.
+ * Returns what to tell them ({ text, dmChannelId }). Never throws on a closed DM.
  */
 async function startApplication(client, user) {
   const settings = getLemonadeModSettings();
   const guild = setGuild(client, settings);
   const dmChannel = await user.createDM().catch(() => null);
   const dmChannelId = dmChannel?.id ?? null;
-  if (!guild) return { text: "Something went wrong on my side. Please try again in a bit.", dmChannelId };
+  if (!guild) return { text: "Something went wrong on our side. Please try again in a bit.", dmChannelId };
   const member = await guild.members.fetch({ user: user.id, force: true }).catch(() => null);
   const blocker = applyBlocker({ latest: await latestApplication(user.id), hasRole: Boolean(member?.roles.cache.has(settings.roleId)), reapplyDays: settings.reapplyDays, now: new Date() });
   if (blocker) return { text: blocker, dmChannelId };
@@ -216,54 +233,28 @@ async function startApplication(client, user) {
   const { questions } = settings;
   // answers stays null until the first question reaches them (answerQuestion sends it when they DM, if this DM fails).
   await getStore().createApplication({ id, userId: user.id, status: "form", questions });
-  let sent = false;
+  let first = null;
   try {
-    await dmChannel?.send(questionMessage(id, questions[0], 0, questions.length));
-    sent = Boolean(dmChannel);
+    first = (await dmChannel?.send(questionMessage(id, questions[0], 0, questions.length))) ?? null;
   } catch (error) {
     logger.info({ err: error, userId: user.id }, "lemonade moderator: couldn't DM an applicant");
+    first = null;
   }
-  if (sent) {
-    await getStore().updateApplicationIf(id, { status: "form", answers: null }, { answers: [] });
-    return { text: "Your application has started. Answer the questions in your DMs with me, one message per answer.", dmChannelId };
+  if (dmChannel && first !== null) {
+    await getStore().updateApplicationIf(id, { status: "form", answers: null }, { answers: [], questionMessageId: first.id ?? null });
+    return { text: "Your application has been created. Use the link below to open it and answer the questions in your DMs, one message per answer.", dmChannelId };
   }
-  return { text: `I couldn't send you the first question (your DMs are closed to me). ${dmChannelId ? "Open the link and send" : "Send"} me any message to get it.`, dmChannelId };
+  return { text: `The first question couldn't be sent: direct messages from server members are off for you. ${dmChannelId ? "Open the link below and send" : "Open your DMs with the bot and send"} any message to get it.`, dmChannelId };
 }
 
-/** Posts the reply in the apply channel and deletes it again after NOTICE_MS, so the channel stays clean. */
-async function postNotice(channel, userId, result) {
-  if (!channel?.isSendable?.()) return;
-  const sent = await channel.send(dmLinkNotice(userId, result.text, result.dmChannelId)).catch((error) => {
-    logger.warn({ err: error, userId }, "lemonade moderator: couldn't reply in the apply channel");
-    return null;
-  });
-  if (sent) setTimeout(() => void sent.delete().catch(() => undefined), NOTICE_MS).unref?.();
+/** Apply now (already deferred as a private reply): starts the application and answers only them. */
+async function apply(client, interaction) {
+  const result = await startApplication(client, interaction.user);
+  await interaction.editReply(applyReply(result.text, result.dmChannelId));
 }
 
 /**
- * Someone reacted on a message. Starts an application when it's the apply message with the apply emoji
- * (true), otherwise does nothing (false). Their reaction is removed afterwards so the count never builds up
- * and they can react again if they need the link again.
- */
-export async function handleApplyReaction(client, reaction, user) {
-  const settings = getLemonadeModSettings();
-  if (user.bot || reaction.emoji.name !== settings.applyEmoji) return false;
-  const panel = getStore().getApplyPanel();
-  const { message } = reaction;
-  if (!panel || message.id !== panel.messageId || message.channelId !== settings.applyChannelId || message.guildId !== settings.guildId) return false;
-  // After a restart the reaction can be partial: all that's needed from it is already here, but the user may need fetching.
-  const person = user.partial ? await user.fetch().catch(() => null) : user;
-  if (!person) return false;
-  const channel = message.channel ?? (await client.channels.fetch(settings.applyChannelId).catch(() => null));
-  await oneAtATime(person.id, async () => {
-    await postNotice(channel, person.id, await startApplication(client, person));
-    await reaction.users.remove(person.id).catch((error) => logger.info({ err: error }, "lemonade moderator: couldn't remove a reaction (it needs Manage Messages in the apply channel)"));
-  });
-  return true;
-}
-
-/**
- * Makes sure the apply message exists in the apply channel with the bot's own reaction on it: posts it the
+ * Makes sure the apply message exists in the apply channel with its Apply now button: posts it the
  * first time (or when it was deleted) and remembers where it is. Returns the message, or null when it can't.
  */
 export async function ensureApplyPanel(client) {
@@ -273,17 +264,16 @@ export async function ensureApplyPanel(client) {
     logger.warn({ channelId: settings.applyChannelId }, "lemonade moderator: can't reach the apply channel: check the bot can see it and send messages there");
     return null;
   }
-  const payload = applyPanelMessage(fillText(LEMONADE_MOD_TEXT.panel, settings), settings.applyEmoji);
+  const payload = applyPanelMessage(fillText(LEMONADE_MOD_TEXT.panel, settings));
   const saved = getStore().getApplyPanel();
   let message = saved?.channelId === channel.id ? await channel.messages.fetch(saved.messageId).catch(() => null) : null;
   if (message) {
-    // Keep its text in step with the code.
+    // Keep its text and button in step with the code.
     await message.edit(payload).catch(() => undefined);
   } else {
     message = await channel.send(payload);
     await getStore().setApplyPanel({ channelId: channel.id, messageId: message.id });
   }
-  await message.react(settings.applyEmoji).catch((error) => logger.warn({ err: error }, "lemonade moderator: couldn't add the apply reaction (needs Add Reactions and Read Message History there)"));
   return message;
 }
 
@@ -298,7 +288,7 @@ async function formButton(client, interaction, action, id) {
   if (action === "fcancel") {
     if (!(await move(id, "form", { status: "cancelled" }))) return void (await say("This application isn't open any more."));
     await interaction.editReply({ components: [] }).catch(() => undefined);
-    return void (await say(`Your application was cancelled. ${fillText("React with {emoji} in {channel} any time to start again.", getLemonadeModSettings())}`));
+    return void (await say(`Your application was cancelled. ${fillText("Press **Apply now** in {channel} any time to start again.", getLemonadeModSettings())}`));
   }
   const qa = qaOf(app);
   if (qa.some((p) => !p.answer)) return void (await say("Answer every question first."));

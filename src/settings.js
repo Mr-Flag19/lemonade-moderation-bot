@@ -8,10 +8,8 @@ import { guildId as configuredGuildId } from "./env.js";
 
 /** Where filled-in forms go for staff, with the auto-checks beside the answers. */
 export const FORM_CHANNEL_ID = "1578900664325767238";
-/** The channel with the "react to apply" message. Reacting there starts an application in the person's DMs. */
+/** The channel with the apply message. Its **Apply now** button gives people a link to start their application in DMs. */
 export const APPLY_CHANNEL_ID = "1583925043749064844";
-/** The reaction people press on that message (the bot adds it first, so it's one click). */
-export const APPLY_EMOJI = "🍋";
 /** Where each moderation case is posted. */
 export const LOG_CHANNEL_ID = "1483899753124331710";
 /** The role an accepted applicant gets. */
@@ -27,7 +25,6 @@ export function getLemonadeModSettings() {
   return {
     guildId: configuredGuildId(),
     applyChannelId: APPLY_CHANNEL_ID,
-    applyEmoji: APPLY_EMOJI,
     formChannelId: FORM_CHANNEL_ID,
     roleId: QA_ROLE_ID,
     managementRoleId: MANAGEMENT_ROLE_ID,

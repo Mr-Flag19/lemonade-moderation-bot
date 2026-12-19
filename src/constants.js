@@ -40,10 +40,10 @@ export const LEMONADE_MOD_QUESTIONS = [
 
 /** What the bot says to applicants. */
 export const LEMONADE_MOD_TEXT = {
-  /** Sent in DMs to someone with no application open. {channel} and {emoji} are filled in from settings.js. */
-  intro: "Hi! Applications for **Lemonade QA** start in {channel}: react with {emoji} on the message there and I'll DM you the questions.",
-  /** The message in the apply channel that people react to. */
-  panel: "Want to join **Lemonade QA**? React with {emoji} below. I'll send you a link to our DMs and ask the questions there, one message per answer.\n\nMake sure your DMs from server members are on, or I can't reach you.",
+  /** Sent in DMs to someone with no application open. {channel} is filled in from settings.js. */
+  intro: "If you want to apply for **Lemonade QA**, head to {channel} and press **Apply now** on the message there. You'll be given a link to start your application.",
+  /** The message in the apply channel with the Apply now button. */
+  panel: "Applications for **Lemonade QA** are open.\n\nPress **Apply now** and you'll be given a link to start your application. The questions are answered in your DMs, so make sure direct messages from server members are turned on.\n\nEvery application is reviewed by the administration team.",
   deny: "Thanks for applying for Lemonade QA. Unfortunately your application wasn't accepted this time.",
   accept: "📈 You have been granted the **QA role in Lemonade!**\n\nWe're thrilled to have you on board. Say hi in the welcome channel and have a look around.",
 };
@@ -51,8 +51,7 @@ export const LEMONADE_MOD_TEXT = {
 /**
  * The settings, as the rest of the code reads them (settings.js, fixed in code):
  *   guildId           The one server it works in (GUILD_ID).
- *   applyChannelId    The channel with the message people react to (applyEmoji) to start an application in their DMs.
- *   applyEmoji
+ *   applyChannelId    The channel with the apply message: its Apply now button gives people a link to start an application in their DMs.
  *   formChannelId     Where filled-in forms (with the auto-checks) go for staff to accept or deny.
  *   roleId            The role an accepted applicant gets.
  *   managementRoleId  Who can press Accept and Deny on an application (people with Manage Server always can).
