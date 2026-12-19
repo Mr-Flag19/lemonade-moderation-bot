@@ -10,7 +10,7 @@ describe("Lemonade Moderator fixed settings", () => {
   it("are the ones set in code, and only the server comes from GUILD_ID", () => {
     assert.deepEqual(getLemonadeModSettings(), {
       guildId: GUILD,
-      applyChannelId: "1583925043749064844",
+      applyChannelId: "1583942907252052168",
       formChannelId: "1578900664325767238",
       roleId: "1454082075891073034",
       managementRoleId: "1492939643841282148",
@@ -21,7 +21,7 @@ describe("Lemonade Moderator fixed settings", () => {
       questions: LEMONADE_MOD_QUESTIONS,
       logChannelId: "1483899753124331710",
     });
-    assert.equal(APPLY_CHANNEL_ID, "1583925043749064844");
+    assert.equal(APPLY_CHANNEL_ID, "1583942907252052168");
     assert.equal(FORM_CHANNEL_ID, "1578900664325767238");
     assert.equal(LOG_CHANNEL_ID, "1483899753124331710");
     assert.equal(QA_ROLE_ID, "1454082075891073034");
