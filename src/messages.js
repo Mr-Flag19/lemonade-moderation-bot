@@ -1,6 +1,6 @@
 /**
  * What Lemonade Moderator posts (pure builders). Custom ids start with "lmod:":
- *   lmod:apply                    Start application, under the apply message in the apply channel (older DM intros have the same button)
+ *   lmod:apply                    Apply now, under the apply message in the apply channel (older DM intros have the same button)
  *   lmod:fcancel:<app>            Cancel, under a form question
  *   lmod:fsend:<app>              Send application, under the answers
  *   lmod:fok|fno:<app>            Accept / Deny on the form post (Accept gives the QA role)
@@ -28,14 +28,14 @@ function button(id, label, style) {
 /** Who the apply message and its replies come from. */
 export const TEAM_NAME = "Lemonade Administration Team";
 
-/** The Lemonade emoji shown on the Start application button (the same one as in the apply message's text). */
+/** The Lemonade emoji shown on the Apply now button (the same one as in the apply message's text). */
 const APPLY_BUTTON_EMOJI = { id: "1515133940321616005", name: "Lemonade" };
 
-/** The message in the apply channel with the Start application button. */
+/** The message in the apply channel with the Apply now button. */
 export function applyPanelMessage(text) {
   return {
     embeds: [new EmbedBuilder().setColor(LMOD_COLORS.brand).setTitle("Lemonade QA Applications").setDescription(cut(text, 4000)).setFooter({ text: `${TEAM_NAME} • QA Applications` })],
-    components: [row(button("lmod:apply", "Start application", ButtonStyle.Success).setEmoji(APPLY_BUTTON_EMOJI))],
+    components: [row(button("lmod:apply", "Apply now", ButtonStyle.Success).setEmoji(APPLY_BUTTON_EMOJI))],
     allowedMentions: NO_PINGS,
   };
 }
@@ -45,9 +45,9 @@ export function dmLink(dmChannelId) {
   return `https://discord.com/channels/@me/${dmChannelId}`;
 }
 
-/** The private (ephemeral) reply to Start application: what happened, with a link button to the application in their DMs when there is one. */
+/** The private (ephemeral) reply to Apply now: what happened, with a link button to the application in their DMs when there is one. */
 export function applyReply(text, dmChannelId) {
-  const components = dmChannelId ? [row(new ButtonBuilder().setLabel("Open application").setStyle(ButtonStyle.Link).setURL(dmLink(dmChannelId)))] : [];
+  const components = dmChannelId ? [row(new ButtonBuilder().setLabel("Start application").setStyle(ButtonStyle.Link).setURL(dmLink(dmChannelId)))] : [];
   return { content: text, components, allowedMentions: NO_PINGS };
 }
 

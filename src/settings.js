@@ -8,7 +8,7 @@ import { guildId as configuredGuildId } from "./env.js";
 
 /** Where filled-in forms go for staff, with the auto-checks beside the answers. */
 export const FORM_CHANNEL_ID = "1578900664325767238";
-/** The channel with the apply message. Its **Start application** button gives people a link to start their application in DMs. */
+/** The channel with the apply message. Its **Apply now** button gives people a link to start their application in DMs. */
 export const APPLY_CHANNEL_ID = "1583925043749064844";
 /** Where each moderation case is posted. */
 export const LOG_CHANNEL_ID = "1483899753124331710";

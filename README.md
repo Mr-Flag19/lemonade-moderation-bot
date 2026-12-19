@@ -2,7 +2,7 @@
 
 A Discord bot for one server. It does two things there:
 
-- **QA applications.** The bot keeps one message in the apply channel (`1583925043749064844`). Someone presses **Start application** on it and gets a private reply (only they see it) with a link to their DMs, where the form questions are asked in one embed that each answer edits into the next question, then they press **Send application**. Staff accept or deny it once, in the form review channel, with the auto-checks (messages in the whole server, days since they joined) shown beside the answers. The checks never block anyone. Accepting gives the QA role and DMs them; staff welcome them by hand. Denying only sends the denial message.
+- **QA applications.** The bot keeps one message in the apply channel (`1583925043749064844`). Someone presses **Apply now** on it and gets a private reply (only they see it) with a link to their DMs, where the form questions are asked in one embed that each answer edits into the next question, then they press **Send application**. Staff accept or deny it once, in the form review channel, with the auto-checks (messages in the whole server, days since they joined) shown beside the answers. The checks never block anyone. Accepting gives the QA role and DMs them; staff welcome them by hand. Denying only sends the denial message.
 - **Moderation.** `/timeout`, `/ban` (permanent), `/tempban`, `/warn`, `/slowmode` and `/purge`. Timeouts, bans and warns are DMed to the person (the reason, when it ends, the case number and moderator's username) and get a numbered case posted in the log channel, with **View previous punishments** and **Reason change** buttons. `/ban` and `/tempban` can also delete the person's messages from the past 7 days (`delete_messages`). Temporary bans end on their own, even if the bot was offline when they were due.
 
 There's no `/config`: the channels, role, form questions and requirements are fixed in code (see [Settings in code](#3-settings-in-code)). The bot only works in the server set by `GUILD_ID` (`1324506639289548840` unless you change it), registers its commands there only, and leaves any other server it's added to.
@@ -63,7 +63,7 @@ Everything except the server is fixed in the code. To change one, edit it and re
 
 | What | Value | Where |
 | --- | --- | --- |
-| Apply channel: the bot posts the message with the **Start application** button here | `1583925043749064844` | `APPLY_CHANNEL_ID` in `src/settings.js` |
+| Apply channel: the bot posts the message with the **Apply now** button here | `1583925043749064844` | `APPLY_CHANNEL_ID` in `src/settings.js` |
 | Form review channel (the application, with the auto-checks beside the answers) | `1578900664325767238` | `FORM_CHANNEL_ID` in `src/settings.js` |
 | Moderation log channel (every `/timeout`, `/ban`, `/tempban` and `/warn` case) | `1483899753124331710` | `LOG_CHANNEL_ID` in `src/settings.js` |
 | QA role given on Accept | `1454082075891073034` | `QA_ROLE_ID` in `src/settings.js` |

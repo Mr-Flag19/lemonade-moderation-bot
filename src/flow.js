@@ -1,6 +1,6 @@
 /**
  * Lemonade Moderator's application flow, step by step:
- *  1. The bot keeps one message in the apply channel (ensureApplyPanel) with an Start application button.
+ *  1. The bot keeps one message in the apply channel (ensureApplyPanel) with an Apply now button.
  *     Pressing it opens their DM, sends the first question there, and answers them privately
  *     (ephemeral: only they see it) with a link to the application. (DMing the bot directly
  *     just points them to the channel.)
@@ -217,7 +217,7 @@ export function applyBlocker(input) {
 }
 
 /**
- * Starts an application for someone who pressed Start application: opens their DM, saves the application and sends the first question.
+ * Starts an application for someone who pressed Apply now: opens their DM, saves the application and sends the first question.
  * Returns what to tell them ({ text, dmChannelId }). Never throws on a closed DM.
  */
 async function startApplication(client, user) {
@@ -247,14 +247,14 @@ async function startApplication(client, user) {
   return { text: `The first question couldn't be sent: direct messages from server members are off for you. ${dmChannelId ? "Open the link below and send" : "Open your DMs with the bot and send"} any message to get it.`, dmChannelId };
 }
 
-/** Start application (already deferred as a private reply): starts the application and answers only them. */
+/** Apply now (already deferred as a private reply): starts the application and answers only them. */
 async function apply(client, interaction) {
   const result = await startApplication(client, interaction.user);
   await interaction.editReply(applyReply(result.text, result.dmChannelId));
 }
 
 /**
- * Makes sure the apply message exists in the apply channel with its Start application button: posts it the
+ * Makes sure the apply message exists in the apply channel with its Apply now button: posts it the
  * first time (or when it was deleted) and remembers where it is. Returns the message, or null when it can't.
  */
 export async function ensureApplyPanel(client) {
@@ -288,7 +288,7 @@ async function formButton(client, interaction, action, id) {
   if (action === "fcancel") {
     if (!(await move(id, "form", { status: "cancelled" }))) return void (await say("This application isn't open any more."));
     await interaction.editReply({ components: [] }).catch(() => undefined);
-    return void (await say(`Your application was cancelled. ${fillText("Press **Start application** in {channel} any time to start again.", getLemonadeModSettings())}`));
+    return void (await say(`Your application was cancelled. ${fillText("Press **Apply now** in {channel} any time to start again.", getLemonadeModSettings())}`));
   }
   const qa = qaOf(app);
   if (qa.some((p) => !p.answer)) return void (await say("Answer every question first."));
